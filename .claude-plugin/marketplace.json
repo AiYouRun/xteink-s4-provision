@@ -1,0 +1,12 @@
+{
+  "name": "fangsheng-s4-skills",
+  "owner": {
+    "name": "仿生紫棋梦电子泡沫"
+  },
+  "plugins": [
+    {
+      "name": "xteink-s4-provision",
+      "source": "./"
+    }
+  ]
+}

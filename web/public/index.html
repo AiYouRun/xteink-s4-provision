@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>阅星曈 S4 · 一键配置向导</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="app">
+  <header class="hero">
+    <div class="hero-main">
+      <div class="hero-eyebrow"><span class="eyebrow-dot"></span>阅星曈 S4 · 一键配置向导</div>
+      <h1>阅星曈S4太费电？桌面不好用？<br>微信读书想要更多功能？<br><em>没事我来帮你解决！</em></h1>
+      <p class="hero-author">作者：小红书@仿生紫棋梦电子泡沫。</p>
+      <p class="sub">开启 USB 调试 → 下载安装包 → 省电设置 → 扫码取 Key → 自动回写，全程可视化</p>
+    </div>
+    <div class="badge" id="badgeMode">本地可操作版</div>
+  </header>
+
+  <div class="notice" id="offlineNotice" hidden>
+    <strong>当前为静态引导版</strong>：云端无法访问你电脑上的设备。请在本机启动向导（<code>node server.js</code>）以执行下载与回写。
+  </div>
+
+  <!-- 顶部：各步骤状态总览（第 1 行合并「建议优先下载」与下载按钮） -->
+  <div class="status-strip" id="statusStrip">
+    <div class="status-item status-dl" id="topDl">
+      <span class="st-dot"></span>
+      <div class="st-copy"><small>① 下载安装包 <span class="st-hint" id="dlNoticeText">约 130 MB，耗时较长，建议优先开始</span></small><b>待开始</b></div>
+      <button class="btn primary tiny" id="btnStartDownloads">开始下载 →</button>
+      <button class="btn tiny" id="btnToggleAll" hidden>全部暂停</button>
+    </div>
+    <div class="status-item" id="topDev"><span class="st-dot"></span><div><small>② 设备连接</small><b>检测中…</b></div></div>
+    <div class="status-item" id="topPower"><span class="st-dot"></span><div><small>③ 省电设置</small><b>待开始</b></div></div>
+    <div class="status-item" id="topKey"><span class="st-dot"></span><div><small>④ 获取 API Key</small><b>待填写</b></div></div>
+    <div class="status-item" id="topRun"><span class="st-dot"></span><div><small>⑤ 执行回写</small><b>待开始</b></div></div>
+  </div>
+
+  <!-- adb 缺失提示（缺少工具时自动出现，可一键安装） -->
+  <div class="notice adb-notice" id="adbNotice" hidden>
+    <div class="notice-text">
+      <b id="adbNoticeTitle">未检测到 adb 工具</b>
+      <span id="adbNoticeText">向导需要通过 adb 操作设备。点击下方按钮自动下载安装（约 10 MB，几秒完成）。</span>
+      <div class="adb-bar" id="adbBar" hidden><div class="adb-fill" id="adbFill"></div></div>
+    </div>
+    <button class="btn primary tiny" id="btnInstallAdb">自动安装 adb</button>
+  </div>
+
+  <div class="steps">
+
+    <!-- Step 1 -->
+    <section class="card" id="card-usb">
+      <div class="card-head">
+        <span class="num">1</span>
+        <div><h2>开启 USB 调试并连接设备</h2><p class="desc">这是所有后续操作的前提，只需做一次</p></div>
+        <span class="pill" id="devPill">检测中…</span>
+      </div>
+      <div class="card-body">
+        <div class="usb-grid">
+          <div class="usb-guide">
+            <ol class="guide-list usb-guide-list">
+              <li><b>打开「设置」</b>，滑到最底部，进入「关于设备」</li>
+              <li>在最下方找到 <b>「版本号」</b>，连续点击 7 次，直到提示已进入开发者模式</li>
+              <li>返回设置首页，滑到最底部进入 <b>「系统设置」</b>，此时会出现「开发者选项」</li>
+              <li>进入「开发者选项」，大约 <b>下滑 3 次</b>，找到并打开 <b>「USB 调试」</b></li>
+              <li>用 <b>数据线</b> 把 S4 接到电脑，弹出提示时勾选信任并点 <b>「允许」</b></li>
+            </ol>
+            <p class="tip">连接并授权后，右侧设备状态和顶部「设备连接」会自动变绿；建议使用可传输数据的数据线。执行配置时会自动保持设备 Wi-Fi 开启。</p>
+          </div>
+          <div class="device-panel">
+            <div class="device-status" id="devStatus">
+              <div class="dev-dot"></div>
+              <div>
+                <div class="dev-title" id="devTitle">正在检测设备…</div>
+                <div class="dev-meta" id="devMeta">adb devices</div>
+                <div class="dev-checked" id="devChecked">每 2 秒自动检测</div>
+              </div>
+            </div>
+            <div class="adb-raw" id="adbRaw" hidden></div>
+            <button class="btn ghost" id="btnRefreshDev">重新检测</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Step 2 -->
+    <section class="card" id="card-dl">
+      <div class="card-head">
+        <span class="num">2</span>
+        <div><h2>下载安装包</h2><p class="desc">手动开始、可暂停/继续；下载时你去看 USB 指引和扫码即可</p></div>
+        <div class="head-actions">
+          <span class="pill" id="dlPill">待开始</span>
+          <button class="btn tiny" id="btnToggleAll" hidden>全部暂停</button>
+        </div>
+      </div>
+      <div class="card-body">
+        <div class="dl-row" id="dl-tomo">
+          <div class="dl-info">
+            <div class="dl-name">图墨桌面 <span class="dim">Tomo Launcher</span></div>
+            <div class="dl-meta">
+              <span class="author">作者：ANDYC15</span>
+              <a href="https://astraabove.com/usetomo/" target="_blank" rel="noopener">原始网页 ↗</a>
+            </div>
+            <div class="dl-sub" id="dl-tomo-msg">等待开始…</div>
+          </div>
+          <div class="dl-bar"><div class="dl-fill" id="dl-tomo-fill"></div></div>
+          <div class="dl-pct" id="dl-tomo-pct">—</div>
+          <button class="btn tiny dl-action" data-dl-action="tomo">开始下载</button>
+        </div>
+        <div class="dl-row" id="dl-weread">
+          <div class="dl-info">
+            <div class="dl-name">微信读书 <span class="dim">自用版</span></div>
+            <div class="dl-meta">
+              <span class="author">作者：OctoberRain</span>
+              <a href="https://wereadmoji.app.workbuddy.host/?sharecode=YUYKP7MDMH#weread-eink" target="_blank" rel="noopener">原始网页 ↗</a>
+            </div>
+            <div class="dl-sub" id="dl-weread-msg">等待开始…</div>
+          </div>
+          <div class="dl-bar"><div class="dl-fill" id="dl-weread-fill"></div></div>
+          <div class="dl-pct" id="dl-weread-pct">—</div>
+          <button class="btn tiny dl-action" data-dl-action="weread">开始下载</button>
+        </div>
+        <p class="tip">📦 断点续传：暂停后点「继续」接着下；安装包下载到本机缓存并校验，安装时直接复用。</p>
+      </div>
+    </section>
+
+    <!-- Step 3 -->
+    <section class="card" id="card-power">
+      <div class="card-head">
+        <span class="num">3</span>
+        <div><h2>省电设置</h2><p class="desc">独立执行并逐步显示进度，可随时核对或恢复原始值</p></div>
+        <div class="head-actions">
+          <span class="pill" id="powerPill">待开始</span>
+          <button class="btn primary tiny" id="btnPowerQuick">立即省电</button>
+        </div>
+      </div>
+      <div class="card-body">
+        <div class="power-summary">
+          <div class="power-copy">
+            <b>10 项省电画像</b>
+            <span>定位 / WiFi 休眠 / 锁屏超时（10 分钟，按实机）/ 低电量阈值 / Doze 参数，以及 4 项应用后台与通知限制。幂等执行，可重复运行。</span>
+            <details class="power-detail">
+              <summary>后台 / 通知这几项是什么意思？</summary>
+              <ul>
+                <li><b>后台运行</b>（RUN_IN_BACKGROUND）：限制微信读书进入后台后继续跑服务，系统会在几分钟后回收它。</li>
+                <li><b>任意后台</b>（RUN_ANY_IN_BACKGROUND）：更严格，连「从后台拉起任意行为」也一起限制。</li>
+                <li><b>通知</b>（POST_NOTIFICATION）：静默拒绝应用推送通知（应用察觉不到被拒），减少亮屏和唤醒；微信读书与 Tomo 各一项。</li>
+              </ul>
+              <p>这里的 <code>ignore</code> 是「静默拒绝」——不是允许，而是让应用以为权限还在、实际不给，专治反复唤醒。可随时用「恢复原始值」撤销。</p>
+            </details>
+          </div>
+          <div class="power-meter">
+            <div class="power-bar"><div class="power-fill" id="powerFill"></div></div>
+            <span id="powerCount">0 / 10</span>
+          </div>
+        </div>
+        <div class="power-actions">
+          <button class="btn primary" id="btnPowerApply">应用省电设置</button>
+          <button class="btn" id="btnPowerCheck">核对当前值</button>
+          <button class="btn ghost" id="btnPowerRollback">恢复原始值</button>
+        </div>
+        <pre class="log small" id="powerLog">尚未执行省电设置。设备连接后可单独应用，也可以留到第 5 步统一执行。</pre>
+      </div>
+    </section>
+
+    <!-- Step 4 -->
+    <section class="card" id="card-api">
+      <div class="card-head">
+        <span class="num">4</span>
+        <div><h2>获取微信读书 API Key</h2><p class="desc">扫码登录，复制生成的 Key</p></div>
+        <a class="pill link" href="https://weread.qq.com/r/weread-skills" target="_blank" rel="noopener">前往微信读书skill官网 ↗</a>
+      </div>
+      <div class="card-body">
+        <div class="api-grid">
+          <div class="api-steps">
+            <ol class="guide-list">
+              <li>点击右上角 <b>前往微信读书skill官网</b>（新标签页）</li>
+              <li>用 <b>微信扫码</b> 登录</li>
+              <li>在页面中生成 / 复制你的 <b>API Key</b></li>
+              <li>粘贴到右侧输入框 → 点「开始配置」</li>
+            </ol>
+            <p class="tip">🔒 Key 只用于写入你的设备，不保存在本网页、不写日志、不上传云端。</p>
+            <p class="tip warn-tip">📶 这一步需要设备真正连上可上网的 Wi‑Fi；只打开开关但没连网络会失败，设备会停在「微信读书 API」页不回桌面。</p>
+          </div>
+          <div class="key-box">
+            <label for="apiKey">API Key</label>
+            <input type="password" id="apiKey" placeholder="粘贴微信读书 API Key" autocomplete="off" spellcheck="false">
+            <div class="key-actions">
+              <label class="chk"><input type="checkbox" id="showKey"> 显示</label>
+              <button class="btn primary" id="btnConfigure">开始配置 →</button>
+            </div>
+            <div class="key-status" id="keyStatus">尚未回写</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Step 5 -->
+    <section class="card" id="card-run">
+      <div class="card-head">
+        <span class="num">5</span>
+        <div><h2>执行与结果</h2><p class="desc">按 ①→⑤ 顺序逐项校验；全程保持 Wi-Fi，新装图墨桌面会自动授权并打开</p></div>
+        <div class="head-actions">
+          <span class="pill" id="runPill">待开始</span>
+          <button class="btn primary tiny" id="btnRunAll">全部执行</button>
+        </div>
+      </div>
+      <div class="card-body">
+        <div class="step-chips" id="stepChips">
+          <span class="chip" data-step="省电设置">省电设置</span>
+          <span class="chip" data-step="安装图墨桌面">安装 Tomo</span>
+          <span class="chip" data-step="安装微信读书">安装微信读书</span>
+          <span class="chip" data-step="回写 API Key">回写 Key</span>
+        </div>
+        <div class="config-note" id="configNote" hidden></div>
+        <pre class="log" id="log">尚未开始配置。完成上面步骤后点击「开始配置」。</pre>
+      </div>
+    </section>
+
+  </div>
+
+  <!-- 全配置完成庆祝：两侧烟花向中间聚集 -->
+  <div class="celebrate" id="celebrate" hidden>
+    <div class="fw-stage" id="fwStage" aria-hidden="true"></div>
+    <div class="celebrate-card" role="status" aria-live="polite">
+      <div class="celebrate-kicker">S4 · 标准配置完成</div>
+      <div class="celebrate-title">已配置完成，请尽情享受阅读时光吧。</div>
+      <div class="celebrate-author">小红书@仿生紫棋梦电子泡沫</div>
+      <button class="btn tiny" id="btnCelebrateClose">收起</button>
+    </div>
+  </div>
+
+  <footer class="foot">
+    <span>向导作者：仿生紫棋梦电子泡沫</span>
+    <span>本地向导 · 数据不出本机</span>
+    <span id="uptime"></span>
+  </footer>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>

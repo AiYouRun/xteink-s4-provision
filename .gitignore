@@ -1,0 +1,14 @@
+# 下载缓存与安装包（体积大、可再生成）
+cache/
+*.apk
+
+# 本地向导运行时状态
+web/.runtime/
+
+# 自动安装的 adb 工具
+platform-tools/
+
+# Node 依赖 / 系统文件
+node_modules/
+.DS_Store
+Thumbs.db

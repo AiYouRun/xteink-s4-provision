@@ -1,0 +1,10 @@
+{
+  "name": "s4-provision-wizard",
+  "version": "2.0.0",
+  "private": true,
+  "description": "阅星曈 S4 配置向导 - 本机实时版（从技能目录运行 start.sh / start.cmd 启动）",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  }
+}

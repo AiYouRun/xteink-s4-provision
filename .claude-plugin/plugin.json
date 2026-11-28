@@ -1,0 +1,14 @@
+{
+  "name": "xteink-s4-provision",
+  "displayName": "阅星曈 S4 标准化配置",
+  "version": "1.0.0",
+  "description": "一键配置阅星曈 S4 / XTEINK S4 墨水屏设备：省电、装图墨桌面与微信读书自用版、回写微信读书 API Key，并附带本地实时网页向导。",
+  "author": {
+    "name": "仿生紫棋梦电子泡沫"
+  },
+  "homepage": "https://github.com/AiYouRun/xteink-s4-provision",
+  "repository": "https://github.com/AiYouRun/xteink-s4-provision",
+  "license": "MIT",
+  "keywords": ["xteink", "s4", "e-ink", "adb", "weread", "tomo"],
+  "skills": ["."]
+}
