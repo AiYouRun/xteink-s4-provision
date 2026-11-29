@@ -16,10 +16,8 @@
 | 组成 | 作者 / 来源 |
 | --- | --- |
 | 图墨桌面 Tomo | **ANDYC15** — astraabove.com/usetomo |
-| 微信读书自用版 | **OctoberRain** — 原始网页 wereadmoji.app.workbuddy.host |
+| 微信读书自用版 | **OctoberRain** —  wereadmoji.app.workbuddy.host |
 | 本技能与网页向导 | **仿生紫棋梦电子泡沫** |
-
-> 说明：`Mosley-Z/WereadMoji` 是「微读墨记」阅读统计助手，不是自用版本体，请勿混淆。
 
 ## 前置要求
 
