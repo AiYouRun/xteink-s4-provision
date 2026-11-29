@@ -9,18 +9,12 @@ description_en: "One-click provisioning and optimization for XTEINK S4 e-ink dev
 examples_zh:
   - "配置我的阅星曈 S4"
   - "优化一下我的阅星曈"
-  - "给我的阅星曈安装微信读书"
-  - "给我的阅星曈安装图墨桌面"
-  - "给新设备装图墨桌面和微信读书"
-  - "打开 S4 配置向导网页"
+  - "给我的阅星曈安装微信读书和图墨桌面"
 examples_en:
   - "Provision my XTEINK S4"
   - "Optimize my XTEINK S4"
-  - "Install WeRead Eink on my XTEINK"
-  - "Install Tomo launcher on my XTEINK"
-  - "Install Tomo launcher and WeRead on a new device"
-  - "Open the S4 setup wizard web page"
-version: "1.0.5"
+  - "Install WeRead Eink and Tomo launcher on my XTEINK"
+version: "1.0.6"
 author: "仿生紫棋梦电子泡沫"
 ---
 
@@ -111,6 +105,7 @@ bash start.sh          # Git Bash / macOS / Linux；Windows 可直接双击 star
 把整个技能目录打包（排除 `cache/`、`web/.runtime/`、`platform-tools/`）发给对方，对方放到 `~/.claude/skills/` 或 `~/.workbuddy/skills/`，执行技能即按 `bash start.sh` 起本地实时向导。**没有静态/在线版**——因为操作设备必须用本机 adb，云端天生做不到。
 
 - **frontmatter 所有字符串值必须加双引号**：WorkBuddy 技能市场用 Go YAML 解析，未加引号的值里只要出现英文冒号+空格（如 `description_en: ... devices: battery...`）就会报 `yaml: line 7: mapping values are not allowed in this context`。`version`、`author`、`display_name*` 等同样加引号，`agent_created: true` 保持布尔。每次改完 frontmatter 都要检查引号闭合。
+- **`examples_zh` / `examples_en` 各最多 3 条**：WorkBuddy 技能市场会校验数量，超过报「examples_zh 最多 3 个示例，当前 N 个」。更多触发语写进 `description` / `description_zh` / `description_en` 的自由文本里，这里只留 3 条最典型的（配置/优化、装两款 App），不受限制。
 - **WorkBuddy 技能市场上传包必须是两级目录**（根目录 / 二级目录 / 文件，三层以内）。源码树里的 `web/public/` 是三级，上传会报「目录层级超限」。分发包已把 `web/public/*` 提升为 `web/*`：保留 `.claude-plugin/`、`scripts/`、`web/` 三个二级目录，页面文件直接放 `web/` 下；`web/server.js` 会按 `web/public` 是否存在自动选择静态目录，并用 `STATIC_ALLOW` 白名单防止扁平模式下暴露 `server.js`、`package.json`。已实测：解压后 `node web/server.js 8766` 正常，`/` `/app.js` `/style.css` 均为 200，`/server.js` `/package.json` 为 403。
 
 ## 用法 A · 一键编排（推荐）
