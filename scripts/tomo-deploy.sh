@@ -58,20 +58,31 @@ log "最新版本 : $LATEST"
 log "APK 链接 : $APK_URL"
 
 # ---------- 2. 断点续传下载 ----------
-REMOTE_SIZE=$(curl -sI -H "Range: bytes=0-0" --max-time 20 "$APK_URL" \
-  | grep -i 'content-range' | grep -oE '/[0-9]+' | tr -d '/')
+# 注意：本机 HTTP 代理对 HEAD 只回 "200 Connection Established"，拿不到 content-range。
+# 必须用带 Range 的 GET 抓响应头 (-D - -o /dev/null) 才能拿到真实总长；否则 REMOTE_SIZE
+# 为空会让下载循环的 `sz >= REMOTE_SIZE` 永远不成立，白跑 20 轮。
+REMOTE_SIZE=$(curl -sL -H "Range: bytes=0-0" --max-time 20 -D - -o /dev/null "$APK_URL" 2>/dev/null \
+  | grep -i 'content-range' | tail -1 | grep -oE '/[0-9]+' | tr -d '/')
+[ -n "$REMOTE_SIZE" ] || REMOTE_SIZE=$(curl -sL --max-time 20 -D - -o /dev/null "$APK_URL" 2>/dev/null \
+  | grep -i 'content-length' | tail -1 | tr -d '\r' | grep -oE '[0-9]+')
 APK_FILE="$CACHE/tomo-launcher-$LATEST.apk"
 log "目标大小 : ${REMOTE_SIZE:-未知} 字节"
 
 download_apk() {
+  local stall=0 sz new
   for i in $(seq 1 20); do
     sz=$(wc -c < "$APK_FILE" 2>/dev/null || echo 0)
     [ -n "$REMOTE_SIZE" ] && [ "$sz" -ge "$REMOTE_SIZE" ] && break
+    # 兜底：文件已 >1MB 且连续 2 轮不再增长，视为已完整，不再空转
+    if [ "$sz" -gt 1048576 ] && [ "$stall" -ge 2 ]; then
+      log "大小连续 2 轮未增长，视为下载完成（$sz 字节）"
+      break
+    fi
     curl -sL -C - --max-time 45 --connect-timeout 10 -o "$APK_FILE" "$APK_URL" 2>/dev/null
     new=$(wc -c < "$APK_FILE" 2>/dev/null || echo 0)
     printf "  下载 %2d: %8d / %s\n" "$i" "$new" "${REMOTE_SIZE:-?}"
     write_progress downloading "$new" "${REMOTE_SIZE:-0}" "第 $i 轮"
-    [ "$new" -le "$sz" ] && sleep 1
+    if [ "$new" -le "$sz" ]; then stall=$((stall+1)); sleep 1; else stall=0; fi
   done
   SZ=$(wc -c < "$APK_FILE" 2>/dev/null || echo 0)
   if [ -n "$REMOTE_SIZE" ] && [ "$SZ" -lt "$REMOTE_SIZE" ]; then
@@ -112,9 +123,10 @@ log ">>> 需要更新：${INSTALLED:-无} -> $LATEST"
 [ "$CMD" = "install" ] || { log "（check 模式，未安装。安装请运行: $0 install）"; exit 0; }
 
 # install 复用 download 缓存：缓存完整则跳过下载
-if [ -f "$APK_FILE" ] && [ -n "$REMOTE_SIZE" ] && [ "$(wc -c < "$APK_FILE")" -ge "$REMOTE_SIZE" ]; then
+CACHE_SZ=$(wc -c < "$APK_FILE" 2>/dev/null || echo 0)
+if [ -s "$APK_FILE" ] && { { [ -n "$REMOTE_SIZE" ] && [ "$CACHE_SZ" -ge "$REMOTE_SIZE" ]; } || [ "$CACHE_SZ" -gt 1048576 ]; }; then
   log "命中预下载缓存：$APK_FILE（跳过下载）"
-  write_progress done "$REMOTE_SIZE" "$REMOTE_SIZE" "复用缓存"
+  write_progress done "$CACHE_SZ" "${REMOTE_SIZE:-$CACHE_SZ}" "复用缓存"
 else
   download_apk
 fi

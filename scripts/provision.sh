@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# provision.sh — 阅星曈 S4 标准化配置一键编排（四步，幂等）
+# provision.sh — 阅星曈 S4 标准化配置一键编排（五步，幂等）
 #
 # 用法:
 #   provision.sh [选项]
@@ -39,11 +39,11 @@ sync_ser_arg
 
 for spec in "$ONLY" "$SKIP"; do
   [ -z "$spec" ] && continue
-  case ",$spec," in *[!0-9,]*) die "步骤编号只能是 1-4，用逗号分隔：--only 1,3" ;; esac
+  case ",$spec," in *[!0-9,]*) die "步骤编号只能是 1-5，用逗号分隔：--only 1,3" ;; esac
 done
 
-NAMES=( "省电设置" "图墨桌面 Tomo" "微信读书自用版" "微信读书 API" )
-STATUS=( "" "" "" "" )
+NAMES=( "系统省电" "图墨桌面 Tomo" "微信读书自用版" "微信读书 API" "软件省电" )
+STATUS=( "" "" "" "" "" )
 
 selected() {
   local i="$1"
@@ -84,15 +84,16 @@ if [ "$DRY" -eq 0 ]; then
   case "$model" in *S4*|*s4*) ;; *) log_warn "型号不是 S4，请确认目标设备是否正确" ;; esac
 fi
 
-for i in 1 2 3 4; do
+for i in 1 2 3 4 5; do
   if ! selected "$i"; then STATUS[$((i-1))]="跳过"; continue; fi
-  printf '\n[%d/4] %s\n' "$i" "${NAMES[$((i-1))]}"
+  printf '\n[%d/5] %s\n' "$i" "${NAMES[$((i-1))]}"
   if [ "$DRY" -eq 1 ]; then
     case "$i" in
-      1) printf '  $ power.sh apply %s\n' "${SER_ARG[*]}" ;;
+      1) printf '  $ power.sh apply system %s\n' "${SER_ARG[*]}" ;;
       2) printf '  $ tomo-deploy.sh install %s\n' "${SER_ARG[*]}" ;;
       3) printf '  $ weread-deploy.sh install %s\n' "${SER_ARG[*]}" ;;
       4) printf '  $ weread-api.sh --stdin %s   (Key 经管道传入)\n' "${SER_ARG[*]}" ;;
+      5) printf '  $ power.sh apply apps %s\n' "${SER_ARG[*]}" ;;
     esac
     STATUS[$((i-1))]="预演"
     continue
@@ -100,7 +101,7 @@ for i in 1 2 3 4; do
 
   rc=0
   case "$i" in
-    1) bash "$HERE/power.sh" apply "${SER_ARG[@]}"; rc=$? ;;
+    1) bash "$HERE/power.sh" apply system "${SER_ARG[@]}"; rc=$? ;;
     2) bash "$HERE/tomo-deploy.sh" install "${SER_ARG[@]}"; rc=$? ;;
     3) bash "$HERE/weread-deploy.sh" install "${SER_ARG[@]}"; rc=$? ;;
     4)
@@ -113,6 +114,7 @@ for i in 1 2 3 4; do
       fi
       unset key
       ;;
+    5) bash "$HERE/power.sh" apply apps "${SER_ARG[@]}"; rc=$? ;;
   esac
   if [ "$rc" -eq 0 ]; then
     STATUS[$((i-1))]="完成"; log_ok "步骤 $i 完成"
@@ -124,13 +126,13 @@ done
 
 printf '\n===== 结果汇总 =====\n'
 failed=0
-for i in 1 2 3 4; do
+for i in 1 2 3 4 5; do
   st="${STATUS[$((i-1))]}"
   [ -n "$st" ] || st="未执行"
   case "$st" in 失败*) failed=1 ;; esac
   printf '  [%d] %-18s %s\n' "$i" "${NAMES[$((i-1))]}" "$st"
 done
 if [ "$DRY" -eq 0 ] && [ "$failed" -eq 0 ]; then
-  echo "自检建议: bash \"$HERE/power.sh\" check ${SER_ARG[*]}"
+  echo "自检建议: bash \"$HERE/power.sh\" check all ${SER_ARG[*]}"
 fi
 exit "$failed"

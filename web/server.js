@@ -8,8 +8,8 @@
  *   1) 服务 public/ 静态页面
  *   2) 按用户点击触发两个 APK 的 download（进度写 .runtime/*.json，可暂停/继续）
  *   3) 设备在线检测（adb devices）
- *   4) 省电设置独立执行（power.sh apply / check / rollback，逐步显示进度）
- *   5) 执行配置：省电 apply → 安装 → 回写 Key（Key 走 stdin，不落盘/不进 argv）
+ *   4) 省电分两段独立执行：系统省电（6 项，不依赖 App）+ 软件省电（4 项，依赖后装的 App）
+ *   5) 执行配置：系统省电 → 安装两款 App → 回写 Key → 软件省电（Key 走 stdin，不落盘/不进 argv）
  *
  * 安全：API Key 只在内存里流转，通过管道喂给 weread-api.sh --stdin；
  *       绝不写日志、状态文件、响应体，也不出现在任何子进程 argv。
@@ -85,7 +85,8 @@ const state = {
     installed: ADB_INFO.found, path: ADB_NATIVE, installing: false,
     progress: ADB_INFO.found ? 100 : 0, msg: ADB_INFO.found ? '' : '未检测到 adb 工具', error: '',
   },
-  power: { status: 'idle', action: '', log: [], progress: { current: 0, total: 10 }, startedAt: 0, finishedAt: 0, note: '' },
+  power: { status: 'idle', action: '', log: [], progress: { current: 0, total: 6 }, startedAt: 0, finishedAt: 0, note: '' },
+  powerApps: { status: 'idle', action: '', log: [], progress: { current: 0, total: 4 }, startedAt: 0, finishedAt: 0, note: '' },
   config: { status: 'idle', steps: [], log: [], startedAt: 0, finishedAt: 0, note: '' },
   // Key 回写成功后网页按钮变为「已获取」；全配置成功触发一次庆祝动画。
   apiKeyConfigured: false,
@@ -106,15 +107,16 @@ function pushLog(line, level = 'info') {
   if (state.config.log.length > 300) state.config.log.shift();
   console.log(`[${stamp()}] ${s}`);
 }
-function pushPowerLog(line, level = 'info') {
+function pushPowerLog(line, level = 'info', target) {
+  const st = target || state.power;
   const s = String(line).replace(/\r/g, '').trimEnd();
   if (!s) return;
-  state.power.log.push({ t: stamp(), level, text: s });
+  st.log.push({ t: stamp(), level, text: s });
   // power.sh 每条画像条目输出一行（= / ✓ / ✅ / ✗），用它驱动进度
-  if (/^\s*[=✓✅✗]/.test(s) && state.power.progress.current < state.power.progress.total) {
-    state.power.progress.current += 1;
+  if (/^\s*[=✓✅✗]/.test(s) && st.progress.current < st.progress.total) {
+    st.progress.current += 1;
   }
-  if (state.power.log.length > 200) state.power.log.shift();
+  if (st.log.length > 200) st.log.shift();
 }
 function setDownload(key, patch) {
   Object.assign(state.downloads[key], patch);
@@ -442,35 +444,46 @@ function runScript(label, args, opts = {}) {
   });
 }
 
-// ---------- 省电设置（独立步骤） ----------
-function initPower(action, note = '') {
-  Object.assign(state.power, {
-    status: 'running', action, log: [], progress: { current: 0, total: 10 },
+// ---------- 省电设置（独立步骤，system / apps 两段） ----------
+const powerState = (scope) => (scope === 'apps' ? state.powerApps : state.power);
+function initPower(action, note = '', scope = 'system') {
+  const st = powerState(scope);
+  const total = scope === 'apps' ? 4 : 6;
+  Object.assign(st, {
+    status: 'running', action, log: [], progress: { current: 0, total },
     startedAt: now(), finishedAt: 0, note,
   });
 }
-function finishPower(ok, action) {
+function finishPower(ok, action, scope = 'system') {
+  const st = powerState(scope);
+  const label = scope === 'apps' ? '软件省电画像' : '省电画像';
   let status = ok ? 'done' : 'error';
-  let note = ok ? (action === 'check' ? '全部符合省电画像' : '省电画像已应用') : '执行失败，请查看日志';
+  let note = ok ? (action === 'check' ? `全部符合${label}` : `${label}已应用`) : '执行失败，请查看日志';
   // check 发现不符合项是正常结果，不算执行失败
-  if (!ok && action === 'check') { status = 'warn'; note = '有条目不符合省电画像'; }
-  Object.assign(state.power, { status, finishedAt: now(), note });
+  if (!ok && action === 'check') { status = 'warn'; note = `有条目不符合${label}`; }
+  Object.assign(st, { status, finishedAt: now(), note });
 }
-async function runPower(action) {
+async function runPower(action, scope = 'system') {
   if (CLOUD_MODE) return { ok: false, error: '在线引导版无法操作设备：请在本机启动 node server.js 后使用本地向导' };
   if (!['apply', 'check', 'rollback'].includes(action)) return { ok: false, error: '未知省电操作' };
-  if (state.power.status === 'running') return { ok: false, error: '省电设置正在执行中' };
-  initPower(action);
+  if (!['system', 'apps', 'all'].includes(scope)) return { ok: false, error: '未知省电范围' };
+  const st = powerState(scope);
+  if (state.power.status === 'running' || state.powerApps.status === 'running') {
+    return { ok: false, error: '省电设置正在执行中' };
+  }
+  initPower(action, '', scope);
   const dev = detectDevice();
   if (!dev.online) {
-    Object.assign(state.power, { status: 'error', note: dev.note || '设备未连接', finishedAt: now() });
-    pushPowerLog(`设备未就绪：${dev.note}`, 'error');
+    Object.assign(st, { status: 'error', note: dev.note || '设备未连接', finishedAt: now() });
+    pushPowerLog(`设备未就绪：${dev.note}`, 'error', st);
     return { ok: false, error: dev.note || '设备未连接' };
   }
   const serialArgs = dev.serial ? ['-s', dev.serial] : [];
-  pushPowerLog(`▸ power.sh ${action}（${dev.serial}）`);
-  const ok = await runScript('power.sh', [action, ...serialArgs], { logSink: (l, lv) => pushPowerLog(l, lv) });
-  finishPower(ok, action);
+  pushPowerLog(`▸ power.sh ${action} ${scope}（${dev.serial}）`, 'info', st);
+  const ok = await runScript('power.sh', [action, scope, ...serialArgs], {
+    logSink: (l, lv) => pushPowerLog(l, lv, st),
+  });
+  finishPower(ok, action, scope);
   // 核对发现不符合项属于正常结果，不是请求失败
   return { ok: action === 'check' ? true : ok };
 }
@@ -481,7 +494,9 @@ async function runConfigure(key, selected) {
     return { ok: false, error: '在线引导版无法操作设备：请在本机启动 node server.js 后使用本地向导' };
   }
   if (state.config.status === 'running') return { ok: false, error: '配置正在进行中' };
-  if (state.power.status === 'running') return { ok: false, error: '省电设置正在执行中，请稍候' };
+  if (state.power.status === 'running' || state.powerApps.status === 'running') {
+    return { ok: false, error: '省电设置正在执行中，请稍候' };
+  }
   // 只有选中「回写 API Key」（Step 4）时才强制要 Key；
   // 省电/安装（Step 1/2/3）不依赖 Key，可独立执行。
   const needsKey = !selected || selected.includes(4);
@@ -499,10 +514,11 @@ async function runConfigure(key, selected) {
 
   state.config.status = 'running';
   state.config.steps = [
-    { name: '省电设置', status: 'pending' },
+    { name: '系统省电', status: 'pending' },
     { name: '安装图墨桌面', status: 'pending' },
     { name: '安装微信读书', status: 'pending' },
     { name: '回写 API Key', status: 'pending' },
+    { name: '软件省电', status: 'pending' },
   ];
   state.config.log = [];
   state.config.note = '';
@@ -523,17 +539,17 @@ async function runConfigure(key, selected) {
   const serialArgs = dev.serial ? ['-s', dev.serial] : [];
   const want = (n) => !selected || selected.includes(n);
 
-  // Step 1 省电（同时更新独立省电卡片）
+  // Step 1 系统省电（不依赖 App，先做；同时更新独立省电卡片）
   if (want(1)) {
-    pushLog('▸ Step 1 省电设置');
-    setStep('省电设置', 'running');
-    initPower('apply', '由「执行配置」触发');
-    const ok = await runScript('power.sh', ['apply', ...serialArgs], {
-      logSink: (l, lv) => { pushPowerLog(l, lv); pushLog('[省电] ' + l, lv); },
+    pushLog('▸ Step 1 系统省电（6 项，不依赖 App）');
+    setStep('系统省电', 'running');
+    initPower('apply', '由「执行配置」触发', 'system');
+    const ok = await runScript('power.sh', ['apply', 'system', ...serialArgs], {
+      logSink: (l, lv) => { pushPowerLog(l, lv, state.power); pushLog('[系统省电] ' + l, lv); },
     });
-    finishPower(ok, 'apply');
-    mark('省电设置', ok);
-  } else { setStep('省电设置', 'skip'); }
+    finishPower(ok, 'apply', 'system');
+    mark('系统省电', ok);
+  } else { setStep('系统省电', 'skip'); }
 
   // Step 2 Tomo（install 会复用 download 缓存）
   if (want(2)) {
@@ -572,11 +588,23 @@ async function runConfigure(key, selected) {
     mark('回写 API Key', ok, apiNote);
   } else { setStep('回写 API Key', 'skip'); }
 
+  // Step 5 软件省电（依赖上面装好的两款 App，放最后）
+  if (want(5)) {
+    pushLog('▸ Step 5 软件省电（4 项，App 后台 / 通知）');
+    setStep('软件省电', 'running');
+    initPower('apply', '由「执行配置」触发', 'apps');
+    const ok = await runScript('power.sh', ['apply', 'apps', ...serialArgs], {
+      logSink: (l, lv) => { pushPowerLog(l, lv, state.powerApps); pushLog('[软件省电] ' + l, lv); },
+    });
+    finishPower(ok, 'apply', 'apps');
+    mark('软件省电', ok);
+  } else { setStep('软件省电', 'skip'); }
+
   const allOk = steps.every((s) => s.ok);
   state.config.status = allOk ? 'done' : 'error';
   state.config.finishedAt = now();
-  // 只有四步全部执行且全部成功才庆祝；单独回写 Key 不触发。
-  if (allOk && steps.length === 4) {
+  // 只有五步全部执行且全部成功才庆祝；单独回写 Key 不触发。
+  if (allOk && steps.length === 5) {
     state.celebration.ready = true;
     state.celebration.at = now();
     pushLog('🎉 已配置完成，请尽情享受阅读时光吧。');
@@ -646,7 +674,7 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 200, {
         ok: true, cloudMode: CLOUD_MODE, downloadOverall: downloadOverall(),
         downloads: state.downloads, device: state.device, adb: state.adb,
-        power: state.power, config: state.config,
+        power: state.power, powerApps: state.powerApps, config: state.config,
         apiKeyConfigured: state.apiKeyConfigured, celebration: state.celebration,
         uptimeSec: Math.floor((now() - state.startedAt) / 1000),
       });
@@ -680,10 +708,10 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, r.ok ? 200 : 400, r);
     }
 
-    // 省电设置独立入口
+    // 省电设置独立入口（scope: system 默认 / apps / all）
     if (req.method === 'POST' && p === '/api/power') {
       const payload = await jsonBody(req);
-      const r = await runPower(payload.action || 'check');
+      const r = await runPower(payload.action || 'check', payload.scope || 'system');
       return sendJson(res, r.ok ? 200 : 500, r);
     }
 

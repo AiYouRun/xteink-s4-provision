@@ -62,7 +62,7 @@
               <li><b>打开「设置」</b>，滑到最底部，进入「关于设备」</li>
               <li>在最下方找到 <b>「版本号」</b>，连续点击 7 次，直到提示已进入开发者模式</li>
               <li>返回设置首页，滑到最底部进入 <b>「系统设置」</b>，此时会出现「开发者选项」</li>
-              <li>进入「开发者选项」，大约 <b>下滑 3 次</b>，找到并打开 <b>「USB 调试」</b></li>
+              <li>进入「开发者选项」，大约 <b>下滑 1 次</b>，找到并打开 <b>「USB 调试」</b></li>
               <li>用 <b>数据线</b> 把 S4 接到电脑，弹出提示时勾选信任并点 <b>「允许」</b></li>
             </ol>
             <p class="tip">连接并授权后，右侧设备状态和顶部「设备连接」会自动变绿；建议使用可传输数据的数据线。执行配置时会自动保持设备 Wi-Fi 开启。</p>
@@ -90,6 +90,7 @@
         <div><h2>下载安装包</h2><p class="desc">手动开始、可暂停/继续；下载时你去看 USB 指引和扫码即可</p></div>
         <div class="head-actions">
           <span class="pill" id="dlPill">待开始</span>
+          <button class="btn primary tiny" id="btnInstallApps">开始安装</button>
           <button class="btn tiny" id="btnToggleAll" hidden>全部暂停</button>
         </div>
       </div>
@@ -128,7 +129,7 @@
     <section class="card" id="card-power">
       <div class="card-head">
         <span class="num">3</span>
-        <div><h2>省电设置</h2><p class="desc">独立执行并逐步显示进度，可随时核对或恢复原始值</p></div>
+        <div><h2>系统省电设置</h2><p class="desc">只改系统级设置，不依赖任何 App；独立执行并逐步显示进度</p></div>
         <div class="head-actions">
           <span class="pill" id="powerPill">待开始</span>
           <button class="btn primary tiny" id="btnPowerQuick">立即省电</button>
@@ -137,29 +138,20 @@
       <div class="card-body">
         <div class="power-summary">
           <div class="power-copy">
-            <b>10 项省电画像</b>
-            <span>定位 / WiFi 休眠 / 锁屏超时（10 分钟，按实机）/ 低电量阈值 / Doze 参数，以及 4 项应用后台与通知限制。幂等执行，可重复运行。</span>
-            <details class="power-detail">
-              <summary>后台 / 通知这几项是什么意思？</summary>
-              <ul>
-                <li><b>后台运行</b>（RUN_IN_BACKGROUND）：限制微信读书进入后台后继续跑服务，系统会在几分钟后回收它。</li>
-                <li><b>任意后台</b>（RUN_ANY_IN_BACKGROUND）：更严格，连「从后台拉起任意行为」也一起限制。</li>
-                <li><b>通知</b>（POST_NOTIFICATION）：静默拒绝应用推送通知（应用察觉不到被拒），减少亮屏和唤醒；微信读书与 Tomo 各一项。</li>
-              </ul>
-              <p>这里的 <code>ignore</code> 是「静默拒绝」——不是允许，而是让应用以为权限还在、实际不给，专治反复唤醒。可随时用「恢复原始值」撤销。</p>
-            </details>
+            <b>6 项系统省电</b>
+            <span>定位 / WiFi 休眠 / 锁屏超时（10 分钟，按实机）/ 低电量阈值 / WiFi 扫描节流 / Doze 参数。幂等执行，可重复运行。</span>
           </div>
           <div class="power-meter">
             <div class="power-bar"><div class="power-fill" id="powerFill"></div></div>
-            <span id="powerCount">0 / 10</span>
+            <span id="powerCount">0 / 6</span>
           </div>
         </div>
         <div class="power-actions">
-          <button class="btn primary" id="btnPowerApply">应用省电设置</button>
+          <button class="btn primary" id="btnPowerApply">应用系统省电</button>
           <button class="btn" id="btnPowerCheck">核对当前值</button>
           <button class="btn ghost" id="btnPowerRollback">恢复原始值</button>
         </div>
-        <pre class="log small" id="powerLog">尚未执行省电设置。设备连接后可单独应用，也可以留到第 5 步统一执行。</pre>
+        <pre class="log small" id="powerLog">尚未执行系统省电。设备连接后可单独应用，也可以留到最后一步统一执行。</pre>
       </div>
     </section>
 
@@ -175,8 +167,8 @@
           <div class="api-steps">
             <ol class="guide-list">
               <li>点击右上角 <b>前往微信读书skill官网</b>（新标签页）</li>
-              <li>用 <b>微信扫码</b> 登录</li>
-              <li>在页面中生成 / 复制你的 <b>API Key</b></li>
+              <li>在官网点击 <b>快速配置</b>，再点击 <b>获取 API KEY</b></li>
+              <li>按提示用 <b>微信扫码</b> 登录，复制生成的 <b>API Key</b></li>
               <li>粘贴到右侧输入框 → 点「开始配置」</li>
             </ol>
             <p class="tip">🔒 Key 只用于写入你的设备，不保存在本网页、不写日志、不上传云端。</p>
@@ -207,16 +199,68 @@
       </div>
       <div class="card-body">
         <div class="step-chips" id="stepChips">
-          <span class="chip" data-step="省电设置">省电设置</span>
+          <span class="chip" data-step="系统省电">系统省电</span>
           <span class="chip" data-step="安装图墨桌面">安装 Tomo</span>
           <span class="chip" data-step="安装微信读书">安装微信读书</span>
           <span class="chip" data-step="回写 API Key">回写 Key</span>
+          <span class="chip" data-step="软件省电">软件省电</span>
         </div>
         <div class="config-note" id="configNote" hidden></div>
         <pre class="log" id="log">尚未开始配置。完成上面步骤后点击「开始配置」。</pre>
       </div>
     </section>
 
+    <!-- Step 6：软件省电（依赖后装的 App，放最后） -->
+    <section class="card" id="card-power-apps">
+      <div class="card-head">
+        <span class="num">6</span>
+        <div><h2>软件省电设置</h2><p class="desc">针对已安装的微信读书 / 图墨桌面；请在装好 App 后执行</p></div>
+        <div class="head-actions">
+          <span class="pill" id="powerAppsPill">待开始</span>
+          <button class="btn primary tiny" id="btnPowerAppsQuick">立即省电</button>
+        </div>
+      </div>
+      <div class="card-body">
+        <div class="power-summary">
+          <div class="power-copy">
+            <b>4 项应用后台 / 通知限制</b>
+            <span>微信读书后台运行 / 任意后台 / 通知，Tomo 通知。这些项目标 App 必须已安装，所以放在安装步骤之后；幂等执行，可随时恢复原始值。</span>
+            <details class="power-detail">
+              <summary>这几项是什么意思？</summary>
+              <ul>
+                <li><b>后台运行</b>（RUN_IN_BACKGROUND）：限制微信读书进入后台后继续跑服务，系统会在几分钟后回收它。</li>
+                <li><b>任意后台</b>（RUN_ANY_IN_BACKGROUND）：更严格，连「从后台拉起任意行为」也一起限制。</li>
+                <li><b>通知</b>（POST_NOTIFICATION）：静默拒绝应用推送通知（应用察觉不到被拒），减少亮屏和唤醒；微信读书与 Tomo 各一项。</li>
+              </ul>
+              <p>这里的 <code>ignore</code> 是「静默拒绝」——不是允许，而是让应用以为权限还在、实际不给，专治反复唤醒。可随时用「恢复原始值」撤销。</p>
+            </details>
+          </div>
+          <div class="power-meter">
+            <div class="power-bar"><div class="power-fill" id="powerAppsFill"></div></div>
+            <span id="powerAppsCount">0 / 4</span>
+          </div>
+        </div>
+        <div class="power-actions">
+          <button class="btn primary" id="btnPowerAppsApply">应用软件省电</button>
+          <button class="btn" id="btnPowerAppsCheck">核对当前值</button>
+          <button class="btn ghost" id="btnPowerAppsRollback">恢复原始值</button>
+        </div>
+        <pre class="log small" id="powerAppsLog">尚未执行软件省电。请在两款 App 安装后单独应用，或留到最后一步统一执行。</pre>
+      </div>
+    </section>
+
+  </div>
+
+  <!-- 底部悬浮操作条：随时可见的「全部执行」与当前状态 -->
+  <div class="float-bar" id="floatBar">
+    <div class="float-status">
+      <span class="float-dot" id="floatDot"></span>
+      <div class="float-status-copy">
+        <b id="floatState">等待开始</b>
+        <small id="floatDetail">设备 / 下载 / 省电 / Key 状态一览</small>
+      </div>
+    </div>
+    <button class="btn primary" id="btnFloatRunAll">全部执行</button>
   </div>
 
   <!-- 全配置完成庆祝：两侧烟花向中间聚集 -->

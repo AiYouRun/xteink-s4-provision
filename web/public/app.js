@@ -41,6 +41,7 @@ function applyStaticMode(cloud = false) {
   setPill('devPill', '需本机操作', 'warn');
   setPill('dlPill', '需本机操作', 'warn');
   setPill('powerPill', '需本机操作', 'warn');
+  setPill('powerAppsPill', '需本机操作', 'warn');
   setPill('runPill', '需本机操作', 'warn');
   $('devTitle').textContent = '本地服务未启动';
   $('devMeta').textContent = '在技能目录运行 bash start.sh 后刷新本页';
@@ -52,13 +53,15 @@ function applyStaticMode(cloud = false) {
     if (b) { b.disabled = true; b.textContent = '需本机'; b.hidden = false; }
   });
   $('powerLog').textContent = '本地服务未启动，无法执行省电设置。';
-  ['btnPowerApply', 'btnPowerCheck', 'btnPowerRollback', 'btnPowerQuick', 'btnRefreshDev', 'btnStartDownloads', 'btnToggleAll', 'btnInstallAdb'].forEach((id) => {
+  if ($('powerAppsLog')) $('powerAppsLog').textContent = '本地服务未启动，无法执行软件省电。';
+  ['btnPowerApply', 'btnPowerCheck', 'btnPowerRollback', 'btnPowerQuick', 'btnPowerAppsApply', 'btnPowerAppsCheck', 'btnPowerAppsRollback', 'btnPowerAppsQuick', 'btnRefreshDev', 'btnStartDownloads', 'btnToggleAll', 'btnInstallAdb', 'btnInstallApps'].forEach((id) => {
     const el = $(id); if (el) { el.disabled = true; el.hidden = id === 'btnToggleAll' || id === 'btnStartDownloads' ? true : el.hidden; }
   });
   $('btnConfigure').disabled = true;
   $('btnConfigure').textContent = '请用本地向导配置';
   $('btnRunAll').disabled = true;
   $('btnRunAll').textContent = '需本机执行';
+  if ($('btnFloatRunAll')) { $('btnFloatRunAll').disabled = true; $('btnFloatRunAll').textContent = '需本机执行'; }
   $('dlNoticeText').textContent = '建议优先开始，约 130 MB';
   $('adbNotice').hidden = true;
 }
@@ -208,7 +211,12 @@ function renderAdb(adb) {
   notice.classList.toggle('err', !!adb.error);
 }
 
-function renderPower(p) {
+function renderPower(p, opt = {}) {
+  const pillId = opt.pillId || 'powerPill';
+  const fillId = opt.fillId || 'powerFill';
+  const countId = opt.countId || 'powerCount';
+  const logId = opt.logId || 'powerLog';
+  const empty = opt.empty || '尚未执行省电设置。设备连接后可单独应用，也可以留到最后一步统一执行。';
   const map = {
     idle: ['待开始', '', '待开始', ''],
     running: ['执行中…', 'warn', '执行中…', 'run'],
@@ -216,17 +224,19 @@ function renderPower(p) {
     warn: ['有不符合项', 'warn', '待调整', 'warn'],
     error: ['执行失败', 'err', '失败', 'err'],
   };
-  const [pill, pc, top, tc] = map[p.status] || map.idle;
-  setPill('powerPill', p.action ? `${pill} · ${p.action === 'check' ? '核对' : p.action === 'rollback' ? '恢复' : '应用'}` : pill, pc);
-  setTop('topPower', top, tc);
+  const [pill, pc] = map[p.status] || map.idle;
+  setPill(pillId, p.action ? `${pill} · ${p.action === 'check' ? '核对' : p.action === 'rollback' ? '恢复' : '应用'}` : pill, pc);
+  if (!opt.apps) setTop('topPower', (map[p.status] || map.idle)[2], (map[p.status] || map.idle)[3]);
   const cur = p.progress ? p.progress.current : 0;
-  const total = p.progress ? p.progress.total : 10;
-  $('powerFill').style.width = Math.min(100, Math.round(cur / total * 100)) + '%';
-  $('powerCount').textContent = cur + ' / ' + total;
-  const meter = $('powerFill').parentElement.parentElement;
-  meter.classList.toggle('done', p.status === 'done');
-  meter.classList.toggle('err', p.status === 'error');
-  renderLog($('powerLog'), p.log, p.note || '尚未执行省电设置。设备连接后可单独应用，也可以留到第 5 步统一执行。');
+  const total = p.progress ? p.progress.total : (opt.apps ? 4 : 6);
+  const fill = $(fillId); if (fill) fill.style.width = Math.min(100, Math.round(cur / total * 100)) + '%';
+  const cnt = $(countId); if (cnt) cnt.textContent = cur + ' / ' + total;
+  if (fill) {
+    const meter = fill.parentElement.parentElement;
+    meter.classList.toggle('done', p.status === 'done');
+    meter.classList.toggle('err', p.status === 'error');
+  }
+  renderLog($(logId), p.log, p.note || empty);
 }
 
 function renderConfig(cfg) {
@@ -252,6 +262,42 @@ function renderConfig(cfg) {
     noteEl.textContent = cfg.note || '';
   }
   renderLog($('log'), cfg.log, '尚未开始配置。完成上面步骤后点击「开始配置」。');
+}
+
+// 底部悬浮条：把设备 / 下载 / 系统省电 / Key / 软件省电 / 配置 汇成一句话
+function renderFloat(s) {
+  if (!$('floatBar')) return;
+  const dev = s.device || {};
+  const devOk = dev.online === true;
+  const dlOk = s.downloadOverall === 'done';
+  const dlBusy = s.downloadOverall === 'downloading';
+  const sysStatus = (s.power || {}).status || 'idle';
+  const appsStatus = (s.powerApps || {}).status || 'idle';
+  const keyOk = !!s.apiKeyConfigured;
+  const cfgStatus = (s.config || {}).status || 'idle';
+
+  let cls = 'warn', stateText = '等待开始';
+  if (cfgStatus === 'running') { cls = 'run'; stateText = '配置执行中…'; }
+  else if (cfgStatus === 'done') { cls = 'ok'; stateText = '全部配置完成'; }
+  else if (cfgStatus === 'error') { cls = 'err'; stateText = '有步骤失败，请查看日志'; }
+  else if (dlBusy) { cls = 'run'; stateText = '安装包下载中…'; }
+  else if (sysStatus === 'running' || appsStatus === 'running') { cls = 'run'; stateText = '省电设置执行中…'; }
+  else if (devOk && dlOk) { cls = 'ok'; stateText = '设备就绪，可开始配置'; }
+  else if (!devOk) { cls = 'warn'; stateText = '请先连接设备'; }
+  else if (!dlOk) { cls = 'warn'; stateText = '请先下载安装包'; }
+
+  const dot = $('floatDot'); if (dot) dot.className = 'float-dot ' + cls;
+  const bar = $('floatBar'); bar.className = 'float-bar ' + cls;
+  const stEl = $('floatState'); if (stEl) stEl.textContent = stateText;
+  const detail = [
+    '设备' + (devOk ? '✓' : '×'),
+    '下载' + (dlOk ? '✓' : dlBusy ? '…' : '×'),
+    '系统省电' + (sysStatus === 'done' ? '✓' : sysStatus === 'running' ? '…' : '·'),
+    'Key' + (keyOk ? '✓' : '·'),
+    '软件省电' + (appsStatus === 'done' ? '✓' : appsStatus === 'running' ? '…' : '·'),
+  ].join(' · ');
+  const det = $('floatDetail'); if (det) det.textContent = detail;
+  const btn = $('btnFloatRunAll'); if (btn) btn.disabled = cfgStatus === 'running';
 }
 
 function renderApiKeyButton(configured) {
@@ -324,8 +370,13 @@ async function poll() {
     renderAdb(s.adb);
     renderDevice(s.device);
     renderDownloads(s.downloadOverall, s.downloads);
-    renderPower(s.power || { status: 'idle', progress: { current: 0, total: 10 }, log: [] });
+    renderPower(s.power || { status: 'idle', progress: { current: 0, total: 6 }, log: [] });
+    renderPower(s.powerApps || { status: 'idle', progress: { current: 0, total: 4 }, log: [] }, {
+      apps: true, pillId: 'powerAppsPill', fillId: 'powerAppsFill', countId: 'powerAppsCount', logId: 'powerAppsLog',
+      empty: '尚未执行软件省电。请在两款 App 安装后单独应用，或留到最后一步统一执行。',
+    });
     renderConfig(s.config);
+    renderFloat(s);
     window.__s4ApiKeyConfigured = !!s.apiKeyConfigured;
     renderApiKeyButton(s.apiKeyConfigured);
     maybeCelebrate(s.celebration, s.config);
@@ -411,17 +462,22 @@ $('btnToggleAll').addEventListener('click', async () => {
   poll();
 });
 
-async function runPowerAction(action) {
+async function runPowerAction(action, scope = 'system') {
   if (offlineMode) return;
   if (action === 'rollback' && !confirm('确认恢复省电设置的原始值？此操作会撤销本向导应用的省电画像。')) return;
-  $('powerLog').textContent = '正在执行 ' + action + '…';
-  await postJson('/api/power', { action });
+  const logId = scope === 'apps' ? 'powerAppsLog' : 'powerLog';
+  $(logId).textContent = '正在执行 ' + (scope === 'apps' ? '软件省电' : '系统省电') + ' · ' + action + '…';
+  await postJson('/api/power', { action, scope });
   poll();
 }
 $('btnPowerApply').addEventListener('click', () => runPowerAction('apply'));
 $('btnPowerQuick').addEventListener('click', () => runPowerAction('apply'));
 $('btnPowerCheck').addEventListener('click', () => runPowerAction('check'));
 $('btnPowerRollback').addEventListener('click', () => runPowerAction('rollback'));
+$('btnPowerAppsApply').addEventListener('click', () => runPowerAction('apply', 'apps'));
+$('btnPowerAppsQuick').addEventListener('click', () => runPowerAction('apply', 'apps'));
+$('btnPowerAppsCheck').addEventListener('click', () => runPowerAction('check', 'apps'));
+$('btnPowerAppsRollback').addEventListener('click', () => runPowerAction('rollback', 'apps'));
 
 // 执行配置：省电 → 安装 → 回写，Key 只经请求体传入（不落盘、不进 argv）
 async function doConfigure(btn, originalText) {
@@ -453,8 +509,34 @@ async function doConfigure(btn, originalText) {
 
 $('btnConfigure').addEventListener('click', () => doConfigure($('btnConfigure'), '开始配置 →'));
 
-// 全部执行：先按 ①→⑤ 顺序读取真实状态做校验，缺什么就明确提示；全部就绪才执行。
-$('btnRunAll').addEventListener('click', async () => {
+// 下载卡右上角「开始安装」：只跑安装两步（Step2/3），不需要 Key
+$('btnInstallApps').addEventListener('click', async () => {
+  if (offlineMode) return;
+  let s;
+  try { s = await (await fetch('/api/state')).json(); } catch (e) { alert('无法读取状态：' + e.message); return; }
+  if (s.downloadOverall !== 'done') {
+    alert('两个安装包还没下载完，请先点「开始下载」。'); return;
+  }
+  if (!s.device || s.device.status !== 'device') {
+    alert('未检测到已授权的设备，请先开启 USB 调试并连接 S4。'); return;
+  }
+  const btn = $('btnInstallApps');
+  btn.disabled = true; btn.textContent = '安装中…';
+  $('log').textContent = '开始安装：安装图墨桌面 → 安装微信读书（省电与 Key 不在此步执行）…';
+  try {
+    const j = await postJson('/api/configure', { steps: [2, 3] });
+    if (!j.ok) $('log').textContent = (j.note || j.error || '安装失败') + '\n' + ($('log').textContent || '');
+  } catch (e) {
+    $('log').textContent = '请求失败：' + e.message;
+  } finally {
+    btn.disabled = false; btn.textContent = '开始安装';
+    poll();
+  }
+});
+
+// 全部执行：先按 ①→⑥ 顺序读取真实状态做校验，缺什么就明确提示；全部就绪才执行。
+// 两个入口（第 5 卡按钮 + 底部悬浮条）共用这一份逻辑。
+async function runAll(btn, originalText) {
   if (offlineMode) return;
   let s;
   try {
@@ -466,23 +548,22 @@ $('btnRunAll').addEventListener('click', async () => {
   // ① 下载：未完成则提示先下载
   if (s.downloadOverall !== 'done') {
     const pending = ['tomo', 'weread'].filter((k) => (s.downloads[k] || {}).status !== 'done').map((k) => s.downloads[k].label || k);
-    alert('第 1 步未完成：还有安装包未下载（' + pending.join('、') + '）。请先在顶部或第 2 点开始下载。');
+    alert('第 2 步未完成：还有安装包未下载（' + pending.join('、') + '）。请先在顶部或第 2 点开始下载。');
     return;
   }
   // ② 设备：未连接则提示
   if (!s.device || s.device.status !== 'device') {
-    alert('第 2 步未完成：未检测到已授权的设备。请先开启 USB 调试并连接 S4。');
+    alert('第 1 步未完成：未检测到已授权的设备。请先开启 USB 调试并连接 S4。');
     return;
   }
-  // ③ 省电 / ④ Key：省电可由 configure 自动执行，Key 必须填写
+  // ④ Key：省电由 configure 自动执行，Key 必须填写
   if (!$('apiKey').value.trim()) {
     alert('第 4 步未完成：请先获取并填写微信读书 API Key。');
     $('apiKey').focus();
     return;
   }
-  const btn = $('btnRunAll');
   btn.disabled = true; btn.textContent = '全部执行中…';
-  $('log').textContent = '全部执行：按顺序校验通过，开始省电 → 安装 → 回写…';
+  $('log').textContent = '全部执行：系统省电 → 安装两款 App → 回写 Key → 软件省电…';
   let success = false;
   try {
     const key = $('apiKey').value.trim();
@@ -496,12 +577,14 @@ $('btnRunAll').addEventListener('click', async () => {
   } catch (e) {
     $('log').textContent = '请求失败：' + e.message;
   } finally {
-    btn.disabled = false; btn.textContent = '全部执行';
+    btn.disabled = false; btn.textContent = originalText;
     $('apiKey').value = '';
     if (success) apiKeyDirty = false;
     poll();
   }
-});
+}
+$('btnRunAll').addEventListener('click', () => runAll($('btnRunAll'), '全部执行'));
+$('btnFloatRunAll').addEventListener('click', () => runAll($('btnFloatRunAll'), '全部执行'));
 
 poll();
 setInterval(poll, 1200);

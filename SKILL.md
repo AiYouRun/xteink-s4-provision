@@ -20,7 +20,7 @@ examples_en:
   - "Install Tomo launcher on my XTEINK"
   - "Install Tomo launcher and WeRead on a new device"
   - "Open the S4 setup wizard web page"
-version: 1.0.1
+version: 1.0.2
 author: 仿生紫棋梦电子泡沫
 ---
 
@@ -28,12 +28,13 @@ author: 仿生紫棋梦电子泡沫
 
 > 技能与配置向导页面作者：**仿生紫棋梦电子泡沫**
 
-把一台已连接、已授权的 S4 配成标准状态。四步，全部幂等（已是最新则跳过）。允许只跑其中某几步。
+把一台已连接、已授权的 S4 配成标准状态。五步，全部幂等（已是最新则跳过）：**① 系统省电 → ② 装图墨桌面 → ③ 装微信读书 → ④ 回写 API Key → ⑤ 软件省电**。允许只跑其中某几步。
 
 ## 铁律
 
 - **先确认设备在线**：`adb devices` 必须是 `device` 状态；`unauthorized` 就在手机上点「允许」；`offline` 就重插线。编排脚本会自动做这一步检查。
 - **Wi-Fi 全程常开**：空白设备/省电画像可能把 Wi-Fi 关掉；每个阶段开始前都会 `svc wifi enable` + `settings put global wifi_on 1`。页面设备面板会显示 Wi-Fi 状态。
+- **省电分两段（关键）**：系统省电（6 项 `settings`，不依赖 App）先做；软件省电（4 项 `appops`，针对微信读书 / Tomo）必须在两款 App 装好后做，否则设置会落空。`power.sh` 用 `system|apps|all` 区分，省略默认 `all`（向后兼容）；软件段会自动跳过未安装的包。
 - **图墨桌面首次启动要授权**：新装后由 `tomo-permissions.sh grant` 静默授予存储/位置/附近设备/蓝牙/通知、管理存储/修改系统设置/安装应用/使用情况访问/通知读取/无障碍，设为默认桌面并打开 Tomo；弹窗按文字自动点掉。可用 `TOMO_KEEP_HOME=1` 跳过设默认桌面。
 - **版本比对方可安装**：两个安装脚本自带版本比对，不要绕过它们手动 `adb install`。
 - **自签名包不自动卸载**：微信读书自用版是自签名包，覆盖官方版需先卸载（会清数据）。脚本遇签名不符只报错，卸载决定必须交用户。
@@ -49,7 +50,7 @@ author: 仿生紫棋梦电子泡沫
 scripts/
 ├── provision.sh       一键编排入口（推荐）
 ├── lib.sh             公共函数
-├── power.sh           省电 apply/check/rollback
+├── power.sh           省电 apply/check/rollback（scope: system / apps / all）
 ├── tomo-deploy.sh     Tomo 版本比对 + 安装（安装后自动授权并打开桌面）
 ├── tomo-permissions.sh 图墨桌面首次启动：静默授权 / 设默认桌面 / 自动点弹窗
 ├── weread-deploy.sh   微信读书自用版哈希比对 + 安装
@@ -85,20 +86,22 @@ bash start.sh          # Git Bash / macOS / Linux；Windows 可直接双击 star
 
 ### 关键实现点
 
-- `web/server.js`：Node 原生零依赖后端。按点击触发 `download`，进度写 `web/.runtime/*.json`；`/api/state` 供前端轮询（设备检测间隔 2 秒）；`/api/downloads` 管下载；`/api/power` 单独执行省电；`/api/configure` 执行四步；`/api/adb/status` + `/api/adb/install` 管 adb 缺失兜底。
+- `web/server.js`：Node 原生零依赖后端。按点击触发 `download`，进度写 `web/.runtime/*.json`；`/api/state` 供前端轮询（设备检测间隔 2 秒）；`/api/downloads` 管下载；`/api/power` 单独执行省电（`{action, scope}`，scope=system/apps，两段状态 `power`/`powerApps` 分开）；`/api/configure` 执行五步（选 `steps:[2,3]` 只装两款 App、不回写 Key，供下载卡「开始安装」用）；`/api/adb/status` + `/api/adb/install` 管 adb 缺失兜底。
 - **adb 路径自适应**：`resolveAdb()` 按「`ADB` 环境变量 → 技能目录 `platform-tools/` → 用户主目录 `platform-tools/` → PATH」动态查找，bash 侧 `lib.sh` 同策略；Node 调用须用原生绝对路径（Git Bash 的 `/c/...` 会 ENOENT），传给 bash 脚本时再转回 `/c/...`。**没有任何用户名/路径硬编码**。
 - **本机缺 adb 的预案**：缺 adb 时页面弹提示并提供「自动安装 adb」；`POST /api/adb/install` 从 Google 官方按平台下载 platform-tools（约 8 MB）→ 解压到技能目录 `platform-tools/` → 动态更新 `ADB`/`ADB_NATIVE`；实测下载+解压+可执行链路 OK。注意 `downloadToFile` 必须 `ws.write(c)` 并做背压，漏写会得到 0 字节文件。
 - **Key 安全**：网页输入的 Key 只在内存中，经 stdin 管道喂给 `weread-api.sh --stdin`，不写文件/日志/响应，不进 argv。
 - **Key 写入的坑（真机实测）**：S4 默认 PinyinIME 会把 `_`、`.` 等当单词分隔触发句首自动大写，把 `aB3_xY9` 写成 `aB35xY9`，大小写敏感的 Key 直接作废。`weread-api.sh` 现改为：输入前临时切到 **LatinIME** 并关 `auto_caps`/`auto_replace`，用 `input text` 整串一次写入（等效粘贴、不逐字符往返），写完恢复原 IME 与设置。**不要**用 `input keyevent` 逐字符拼符号——该机 SHIFT 组合在连续 keyevent 中不稳定，`_` 会变 `5`。清空旧 Key 用一条 `input keyevent KEYCODE_MOVE_END` + 150 个 DEL（合并成一条命令，避免旧版 shell 循环 60 次 `input` 的卡顿）。真实 `wrk-` 开头 Key 已在真机完整跑通。
 - **联网硬校验（仅 Key 步骤）**：`weread-api.sh` 先进入「微信读书 API」页，再检查 `wlan0` 有 IPv4 且 `ping -c 1 -W 2 223.5.5.5` 通；只打开 Wi‑Fi 开关但没连上可上网的网络时退出码 7，**设备停在 API 页**，不输入、不点应用、不回桌面。网页 Step 4 有明确说明，Step 5 显示失败原因。
 - **成功判据与回桌面**：点「应用」后回到「图墨桌面设置」页，只有读到 `pref_value = 已填写` 才打印成功文案并执行 `KEYCODE_HOME`；未成功就**停留在配置页**（退出码 6），方便目视排查。输入框文本会被脱敏，不能用回读 Key 当判据。设备侧「应用」按钮文字仍为「应用」，**不会**变成「已获取」；网页 Step 4 下方的「开始配置 →」按钮在回写成功后变为「已获取」，状态栏同步显示「已获取」。
-- **完成庆祝**：四步全部执行且全部成功后，页面从左右两侧向中间喷发烟花，并弹出「已配置完成，请尽情享受阅读时光吧。」与署名「小红书@仿生紫棋梦电子泡沫」；单独只回写 Key 不触发。
+- **完成庆祝**：五步全部执行且全部成功后，页面从左右两侧向中间喷发烟花，并弹出「已配置完成，请尽情享受阅读时光吧。」与署名「小红书@仿生紫棋梦电子泡沫」；单独只回写 Key 不触发。
 - **入口路径**：`am start -n com.astraabove.tomo/.SettingsActivity` 直达 Tomo 设置首页（不必从系统桌面第一页慢慢找），再点 `settings_desktop_card` → 文本「微信读书 API」。若启动落错页，会回退到 `LauncherActivity` 并按文字「设置」再进。
-- **独立执行**：`/api/configure` 的 `steps` 数组可只执行某几步（如 `[2]` 只装 Tomo、`[1]` 只省电）；只有选中 Step 4（回写 Key）时才校验 Key，`{"steps":[1,2,3]}` 无需 Key。页面第 5 卡片右上角「全部执行」会先按顺序校验下载/设备/Key，再统一执行。
+- **独立执行**：`/api/configure` 的 `steps` 数组可只执行某几步（如 `[2]` 只装 Tomo、`[1]` 只系统省电、`[5]` 只软件省电）；只有选中 Step 4（回写 Key）时才校验 Key，`{"steps":[2,3]}` 无需 Key。下载卡右上角「开始安装」用的就是 `steps:[2,3]`。第 5 卡右上角与页面底部悬浮条各有一个「全部执行」，共用同一逻辑：先按顺序校验下载/设备/Key，再统一执行五步；悬浮条常显当前状态一句话（设备/下载/系统省电/Key/软件省电）。
 - 前端 `web/public/`（index.html/style.css/app.js）；第 2 步每行按钮按状态切换「开始下载/暂停/继续/重试」，并显示作者与来源（图墨桌面：**ANDYC15** / astraabove.com；微信读书自用版：**OctoberRain** / 原始网页 `https://wereadmoji.app.workbuddy.host/?sharecode=YUYKP7MDMH#weread-eink`，页面只显示这一个链接）。技能与页面作者为 **仿生紫棋梦电子泡沫**，页面页脚署名。注意 `Mosley-Z/WereadMoji` 是「微读墨记」统计助手，不是自用版本体。
 - 第 1 步设备面板显示「最近检测时间 + 每 2 秒刷新」、Wi-Fi 开关状态（关时标注「执行时自动打开」）和可展开的 `adb devices` 原始输出；`status:none` 且原始输出为空即设备未连接（不是同步故障）。
-- 第 3 步省电卡片显示 10 项进度，右上角有「立即省电」按钮，可独立「应用/核对/恢复」（`check` 发现不符合项显示黄色提醒，不是失败）；卡片内有「后台/任意后台/通知是什么意思」折叠说明——`ignore` 是静默拒绝（应用感知不到）。
+- 省电拆成两张卡片：**第 3 步「系统省电设置」**（6 项 settings 进度，不依赖 App）：右上角「立即省电」可独立「应用/核对/恢复」；**第 6 步「软件省电设置」**（4 项 appops 进度，App 装好后执行）：同样有「立即省电」与独立「应用/核对/恢复」。两张卡片的 `check` 发现不符合项显示黄色提醒（不是失败）；`ignore` 是静默拒绝（应用感知不到），折叠说明只在第 6 卡。
 - 锁屏超时目标值按实机为 **600000（10 分钟）**，apply 与 rollback 原值一致。
+- **下载循环坑（真机实测）**：本环境 HTTP 代理对 HEAD 只回 `200 Connection Established`，拿不到 `content-range`；`tomo-deploy.sh` 已改为用带 `Range: bytes=0-0` 的 GET 抓响应头取真实大小，并加「文件 >1MB 且连续 2 轮不增长即视为完成」兜底，避免 `REMOTE_SIZE` 为空导致下载循环白跑 20 轮（曾表现为进度停在「下载 14」卡死）。
+- `.gitignore` 必须排除 `.git/`，否则重打包会把提交历史打进分发包。
 - 微信读书下载若走备用源，页面进度文案会带「备用站」标记，便于确认当前用的源。
 
 ### 分享给别人
@@ -110,9 +113,9 @@ bash start.sh          # Git Bash / macOS / Linux；Windows 可直接双击 star
 ```bash
 S="$(cd "$(dirname "$0")" && pwd)/scripts"       # 或在技能根目录：S=./scripts
 bash "$S/provision.sh" --dry-run                 # 先预演，不碰设备
-bash "$S/provision.sh"                            # 四步全跑，交互提示输入 Key（不回显）
-bash "$S/provision.sh" --only 1,2                 # 只跑省电 + Tomo
-bash "$S/provision.sh" --skip 4                   # 前 three 步，不配 API
+bash "$S/provision.sh"                            # 五步全跑，交互提示输入 Key（不回显）
+bash "$S/provision.sh" --only 1,2                 # 只跑系统省电 + Tomo
+bash "$S/provision.sh" --skip 4                   # 不配 API Key（其余步骤照跑）
 bash "$S/provision.sh" -s <序列号> --keep-going   # 指定设备，失败也继续
 printf '%s\n' "$KEY" | bash "$S/provision.sh" --api-key-stdin   # Key 走管道，最适合脚本调用
 ```
@@ -131,12 +134,22 @@ adb shell getprop ro.product.model      # 应为 S4
 
 非 `device` 状态则停下，按铁律提示用户处理。
 
-### Step 1 · 省电设置
+### Step 1 · 系统省电（6 项，不依赖 App）
 
 ```bash
-bash "$S/power.sh" apply    [-s SERIAL]    # 应用画像（幂等）
-bash "$S/power.sh" check    [-s SERIAL]    # 核对，退出码 0=全部符合
-bash "$S/power.sh" rollback [-s SERIAL]    # 恢复原始值（原 s4-power-rollback.ps1 的逻辑）
+bash "$S/power.sh" apply system [-s SERIAL]    # 应用系统画像（幂等）
+bash "$S/power.sh" check system [-s SERIAL]    # 核对，退出码 0=全部符合
+bash "$S/power.sh" rollback system [-s SERIAL] # 恢复系统原始值
+```
+
+### Step 5 · 软件省电（4 项，App 装好后做）
+
+```bash
+bash "$S/power.sh" apply apps [-s SERIAL]      # 应用软件画像（未装的 App 自动跳过）
+bash "$S/power.sh" check apps [-s SERIAL]      # 核对
+bash "$S/power.sh" rollback apps [-s SERIAL]   # 恢复 appops 原始值
+# 省略 scope = all（系统+软件一起），向后兼容：
+bash "$S/power.sh" check all [-s SERIAL]
 ```
 
 画像内容：定位关、`wifi_sleep_policy=0`、锁屏 120s、低电量阈值 20、`wifi_scan_throttle_enabled=1`、
@@ -188,7 +201,7 @@ printf '%s\n' "$KEY" | bash "$S/weread-api.sh" --stdin [-s SERIAL]
 ## 完成后自检
 
 - Step 2 / 3 以 `版本一致` 或 `✅` / `已是最新` 结尾
-- `bash "$S/power.sh" check` 退出码 0
+- `bash "$S/power.sh" check all` 退出码 0（或分别 check system / check apps）
 - Step 4 后重进微信读书 API 页确认「已填写」
 - 可选核对：
   ```bash
@@ -198,7 +211,7 @@ printf '%s\n' "$KEY" | bash "$S/weread-api.sh" --stdin [-s SERIAL]
 
 ## 回滚 / 排错
 
-- 省电改动一键回滚：`bash "$S/power.sh" rollback [-s SERIAL]`（旧的 `s4-power-rollback.ps1` 逻辑已并入，建议以脚本为准，回滚后重启设备）
+- 省电改动一键回滚：`bash "$S/power.sh" rollback all [-s SERIAL]`（或只回滚 `system` / `apps`；旧的 `s4-power-rollback.ps1` 逻辑已并入，回滚后建议重启设备）
 - 通用诊断命令见笔记《阅星曈S4 ADB调试与省电调优记录》第九节
 - 卸载任一 app 都会清数据，谨慎；微信读书自用版卸载会丢本地阅读记录
 - API 脚本文案「tomo 0.6.3 实测 / 0.7.0 待复核」：升级 tomo 大版本后重新抓一次 UI dump 核对控件 id
