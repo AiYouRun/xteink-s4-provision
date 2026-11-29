@@ -1,11 +1,11 @@
 ---
-name: xteink-s4-provision
+name: "xteink-s4-provision"
 agent_created: true
-display_name: 阅星曈 S4 标准化配置
-display_name_en: XTEINK S4 Provisioning
+display_name: "阅星曈 S4 标准化配置"
+display_name_en: "XTEINK S4 Provisioning"
 description: "对「阅星曈 S4」(XTEINK S4, Android 11 墨水屏设备) 做标准化配置与优化的一键编排，四步全幂等：① 应用省电设置 ② 安装最新版图墨桌面 Tomo ③ 安装最新版微信读书自用版 ④ 配置微信读书 API。当用户说「配置/初始化/部署/烧录/装配/优化一台 S4」「优化阅星曈」「给我的阅星曈安装微信读书」「给我的阅星曈安装图墨桌面」「帮阅星曈装微信读书/装图墨桌面/tomo」「给我的 S4 装个微信读书自用版」「给新设备做标准配置」「批量配置阅星曈设备」「装好 tomo 和微信读书」「配置微信读书 API」「把这台机器弄成标准样子」等时使用。用户说「配置向导网页」「给我一个 S4 配置页面」「打开 USB 调试指引」「扫码拿 API」等网页相关诉求时也用。也可单独执行其中某一步，例如只装微信读书或只装图墨桌面。仅适用于阅星曈 S4 / XTEINK S4 这类 adb 可达的安卓墨水屏设备。"
-description_zh: 一键配置与优化阅星曈 S4 墨水屏设备：省电、装图墨桌面与微信读书自用版、回写微信读书 API Key，并附带本地实时网页向导。
-description_en: One-click provisioning and optimization for XTEINK S4 e-ink devices: battery optimization, Tomo launcher and WeRead Eink install, WeRead API key setup, plus a local live web wizard.
+description_zh: "一键配置与优化阅星曈 S4 墨水屏设备：省电、装图墨桌面与微信读书自用版、回写微信读书 API Key，并附带本地实时网页向导。"
+description_en: "One-click provisioning and optimization for XTEINK S4 e-ink devices: battery optimization, Tomo launcher and WeRead Eink install, WeRead API key setup, plus a local live web wizard."
 examples_zh:
   - "配置我的阅星曈 S4"
   - "优化一下我的阅星曈"
@@ -20,8 +20,8 @@ examples_en:
   - "Install Tomo launcher on my XTEINK"
   - "Install Tomo launcher and WeRead on a new device"
   - "Open the S4 setup wizard web page"
-version: 1.0.4
-author: 仿生紫棋梦电子泡沫
+version: "1.0.5"
+author: "仿生紫棋梦电子泡沫"
 ---
 
 # 阅星曈 S4 标准化配置
@@ -110,6 +110,7 @@ bash start.sh          # Git Bash / macOS / Linux；Windows 可直接双击 star
 
 把整个技能目录打包（排除 `cache/`、`web/.runtime/`、`platform-tools/`）发给对方，对方放到 `~/.claude/skills/` 或 `~/.workbuddy/skills/`，执行技能即按 `bash start.sh` 起本地实时向导。**没有静态/在线版**——因为操作设备必须用本机 adb，云端天生做不到。
 
+- **frontmatter 所有字符串值必须加双引号**：WorkBuddy 技能市场用 Go YAML 解析，未加引号的值里只要出现英文冒号+空格（如 `description_en: ... devices: battery...`）就会报 `yaml: line 7: mapping values are not allowed in this context`。`version`、`author`、`display_name*` 等同样加引号，`agent_created: true` 保持布尔。每次改完 frontmatter 都要检查引号闭合。
 - **WorkBuddy 技能市场上传包必须是两级目录**（根目录 / 二级目录 / 文件，三层以内）。源码树里的 `web/public/` 是三级，上传会报「目录层级超限」。分发包已把 `web/public/*` 提升为 `web/*`：保留 `.claude-plugin/`、`scripts/`、`web/` 三个二级目录，页面文件直接放 `web/` 下；`web/server.js` 会按 `web/public` 是否存在自动选择静态目录，并用 `STATIC_ALLOW` 白名单防止扁平模式下暴露 `server.js`、`package.json`。已实测：解压后 `node web/server.js 8766` 正常，`/` `/app.js` `/style.css` 均为 200，`/server.js` `/package.json` 为 403。
 
 ## 用法 A · 一键编排（推荐）
