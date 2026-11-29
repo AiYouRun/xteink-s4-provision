@@ -1,4 +1,4 @@
-# 阅星曈 S4 标准化配置 · XTEINK S4 Provisioning
+# 阅星曈 S4 性能优化+常用软件 · XTEINK S4 Performance & Essential Apps
 
 > 技能与网页向导作者：**仿生紫棋梦电子泡沫**（小红书 @仿生紫棋梦电子泡沫）
 
