@@ -14,7 +14,7 @@ examples_en:
   - "Provision my XTEINK S4"
   - "Optimize my XTEINK S4"
   - "Install WeRead Eink and Tomo launcher on my XTEINK"
-version: "1.0.7"
+version: "1.0.8"
 author: "仿生紫棋梦电子泡沫"
 ---
 

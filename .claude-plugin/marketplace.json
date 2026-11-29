@@ -8,5 +8,6 @@
       "name": "xteink-s4-provision",
       "source": "./"
     }
-  ]
+  ],
+  "description": "阅星曈 S4 性能优化与常用软件配置插件市场"
 }
