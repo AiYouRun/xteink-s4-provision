@@ -20,7 +20,7 @@ examples_en:
   - "Install Tomo launcher on my XTEINK"
   - "Install Tomo launcher and WeRead on a new device"
   - "Open the S4 setup wizard web page"
-version: 1.0.3
+version: 1.0.4
 author: 仿生紫棋梦电子泡沫
 ---
 
@@ -109,6 +109,8 @@ bash start.sh          # Git Bash / macOS / Linux；Windows 可直接双击 star
 ### 分享给别人
 
 把整个技能目录打包（排除 `cache/`、`web/.runtime/`、`platform-tools/`）发给对方，对方放到 `~/.claude/skills/` 或 `~/.workbuddy/skills/`，执行技能即按 `bash start.sh` 起本地实时向导。**没有静态/在线版**——因为操作设备必须用本机 adb，云端天生做不到。
+
+- **WorkBuddy 技能市场上传包必须是两级目录**（根目录 / 二级目录 / 文件，三层以内）。源码树里的 `web/public/` 是三级，上传会报「目录层级超限」。分发包已把 `web/public/*` 提升为 `web/*`：保留 `.claude-plugin/`、`scripts/`、`web/` 三个二级目录，页面文件直接放 `web/` 下；`web/server.js` 会按 `web/public` 是否存在自动选择静态目录，并用 `STATIC_ALLOW` 白名单防止扁平模式下暴露 `server.js`、`package.json`。已实测：解压后 `node web/server.js 8766` 正常，`/` `/app.js` `/style.css` 均为 200，`/server.js` `/package.json` 为 403。
 
 ## 用法 A · 一键编排（推荐）
 

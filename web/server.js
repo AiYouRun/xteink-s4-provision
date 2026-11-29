@@ -26,7 +26,10 @@ const { spawn, spawnSync } = require('child_process');
 const WEB = __dirname;
 const ROOT = path.resolve(WEB, '..');
 const SCRIPTS = path.join(ROOT, 'scripts');
-const PUBLIC = path.join(WEB, 'public');
+// 兼容两种布局：源码树 web/public/；WorkBuddy 扁平技能包不允许三级目录，页面文件直接放 web/。
+const PUBLIC = fs.existsSync(path.join(WEB, 'public')) ? path.join(WEB, 'public') : WEB;
+// 扁平模式下 PUBLIC === WEB，必须白名单，避免把 server.js / 运行时状态暴露出去。
+const STATIC_ALLOW = new Set(['index.html', 'app.js', 'style.css', 'favicon.ico']);
 const RUNTIME = path.join(WEB, '.runtime');
 const PORT = Number(process.argv[2] || process.env.PORT || 8765);
 
@@ -635,7 +638,9 @@ function serveStatic(req, res, pathname) {
   let rel = decodeURIComponent(pathname);
   if (rel === '/' || rel === '') rel = '/index.html';
   const file = path.join(PUBLIC, path.normalize(rel).replace(/^([\\/])+/, ''));
-  if (!file.startsWith(PUBLIC)) { res.writeHead(403); res.end('forbidden'); return; }
+  if (!file.startsWith(PUBLIC) || !STATIC_ALLOW.has(path.basename(file).toLowerCase())) {
+    res.writeHead(403); res.end('forbidden'); return;
+  }
   fs.readFile(file, (err, data) => {
     if (err) { res.writeHead(404); res.end('not found'); return; }
     res.writeHead(200, { 'Content-Type': MIME[path.extname(file).toLowerCase()] || 'application/octet-stream' });
