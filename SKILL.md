@@ -20,7 +20,7 @@ examples_en:
   - "Install Tomo launcher on my XTEINK"
   - "Install Tomo launcher and WeRead on a new device"
   - "Open the S4 setup wizard web page"
-version: 1.0.2
+version: 1.0.3
 author: 仿生紫棋梦电子泡沫
 ---
 
@@ -35,11 +35,11 @@ author: 仿生紫棋梦电子泡沫
 - **先确认设备在线**：`adb devices` 必须是 `device` 状态；`unauthorized` 就在手机上点「允许」；`offline` 就重插线。编排脚本会自动做这一步检查。
 - **Wi-Fi 全程常开**：空白设备/省电画像可能把 Wi-Fi 关掉；每个阶段开始前都会 `svc wifi enable` + `settings put global wifi_on 1`。页面设备面板会显示 Wi-Fi 状态。
 - **省电分两段（关键）**：系统省电（6 项 `settings`，不依赖 App）先做；软件省电（4 项 `appops`，针对微信读书 / Tomo）必须在两款 App 装好后做，否则设置会落空。`power.sh` 用 `system|apps|all` 区分，省略默认 `all`（向后兼容）；软件段会自动跳过未安装的包。
-- **图墨桌面首次启动要授权**：新装后由 `tomo-permissions.sh grant` 静默授予存储/位置/附近设备/蓝牙/通知、管理存储/修改系统设置/安装应用/使用情况访问/通知读取/无障碍，设为默认桌面并打开 Tomo；弹窗按文字自动点掉。可用 `TOMO_KEEP_HOME=1` 跳过设默认桌面。
+- **图墨桌面首次启动要授权 + 点完引导**：新装后由 `tomo-permissions.sh grant` 静默授予存储/位置/附近设备/蓝牙/通知、管理存储/修改系统设置/安装应用/使用情况访问/通知读取/无障碍，设为默认桌面并打开 Tomo；随后按界面文字自动点完首次引导（继续 → 下一步 → 完成 → 开始使用 → **我已了解（仅升级安装出现）** → 确定），直到出现主桌面。**全新安装没有「我已了解」更新说明页**，脚本按界面实际文字自适应，不会卡住。可用 `TOMO_KEEP_HOME=1` 跳过设默认桌面。
 - **版本比对方可安装**：两个安装脚本自带版本比对，不要绕过它们手动 `adb install`。
 - **自签名包不自动卸载**：微信读书自用版是自签名包，覆盖官方版需先卸载（会清数据）。脚本遇签名不符只报错，卸载决定必须交用户。
 - **API Key 敏感**：不回显明文、不写进文件/日志/笔记；用 `--stdin` 或 `WEREAD_API_KEY` 传入，避免出现在命令行与进程列表。
-- **UI 坐标随版本变**：API 配置走 UI 自动化，按 `resource-id` 动态取坐标；tomo 控件目前在 0.6.3 实测通过，0.7.0 待复核，大版本升级后先确认控件仍存在再点。
+- **UI 坐标必须用 uiautomator 真实 bounds**：设备物理分辨率 **480×800**（截图常被显示成 480×960，按截图比例点会落到屏幕外）。所有点击都从 `uiautomator dump` 的 `bounds` 取中心，绝不写死像素。tomo 0.7.0 已复核：设置页可直接 `am start -n com.astraabove.tomo/.SettingsActivity` 拉起，「图墨桌面设置」卡片在底部 `[108,696][400,724]` 可见，点进去「微信读书 API」在第一屏 `[20,367][344,395]`；若遇改版翻屏，脚本保留 swipe 兜底。
 - **安装包用完即删**：下载到设备 `/sdcard/Download`，装完删除（与用户既定偏好一致；`KEEP_APK=1` 可保留）。
 
 ## 脚本一体化布局
@@ -51,8 +51,8 @@ scripts/
 ├── provision.sh       一键编排入口（推荐）
 ├── lib.sh             公共函数
 ├── power.sh           省电 apply/check/rollback（scope: system / apps / all）
-├── tomo-deploy.sh     Tomo 版本比对 + 安装（安装后自动授权并打开桌面）
-├── tomo-permissions.sh 图墨桌面首次启动：静默授权 / 设默认桌面 / 自动点弹窗
+├── tomo-deploy.sh     Tomo 版本比对 + 安装（安装后授权 + 自动走完首次引导）
+├── tomo-permissions.sh 图墨桌面首次启动：静默授权 / 设默认桌面 / 自动点完引导（guide）
 ├── weread-deploy.sh   微信读书自用版哈希比对 + 安装
 └── weread-api.sh      微信读书 API Key 写入（UI 自动化）
 ```
@@ -95,14 +95,16 @@ bash start.sh          # Git Bash / macOS / Linux；Windows 可直接双击 star
 - **成功判据与回桌面**：点「应用」后回到「图墨桌面设置」页，只有读到 `pref_value = 已填写` 才打印成功文案并执行 `KEYCODE_HOME`；未成功就**停留在配置页**（退出码 6），方便目视排查。输入框文本会被脱敏，不能用回读 Key 当判据。设备侧「应用」按钮文字仍为「应用」，**不会**变成「已获取」；网页 Step 4 下方的「开始配置 →」按钮在回写成功后变为「已获取」，状态栏同步显示「已获取」。
 - **完成庆祝**：五步全部执行且全部成功后，页面从左右两侧向中间喷发烟花，并弹出「已配置完成，请尽情享受阅读时光吧。」与署名「小红书@仿生紫棋梦电子泡沫」；单独只回写 Key 不触发。
 - **入口路径**：`am start -n com.astraabove.tomo/.SettingsActivity` 直达 Tomo 设置首页（不必从系统桌面第一页慢慢找），再点 `settings_desktop_card` → 文本「微信读书 API」。若启动落错页，会回退到 `LauncherActivity` 并按文字「设置」再进。
-- **独立执行**：`/api/configure` 的 `steps` 数组可只执行某几步（如 `[2]` 只装 Tomo、`[1]` 只系统省电、`[5]` 只软件省电）；只有选中 Step 4（回写 Key）时才校验 Key，`{"steps":[2,3]}` 无需 Key。下载卡右上角「开始安装」用的就是 `steps:[2,3]`。第 5 卡右上角与页面底部悬浮条各有一个「全部执行」，共用同一逻辑：先按顺序校验下载/设备/Key，再统一执行五步；悬浮条常显当前状态一句话（设备/下载/系统省电/Key/软件省电）。
+- **独立执行**：`/api/configure` 的 `steps` 数组可只执行某几步（如 `[2]` 只装 Tomo、`[1]` 只系统省电、`[5]` 只软件省电）；只有选中 Step 4（回写 Key）时才校验 Key，`{"steps":[2,3]}` 无需 Key。下载卡右上角「开始安装」用的就是 `steps:[2,3]`。第 6 卡（页面最后一张，编号 ⑥）右上角与页面底部悬浮条各有一个「全部执行」，共用同一逻辑：先按顺序校验下载/设备/Key，再统一执行五步；悬浮条常显当前状态一句话（设备/下载/系统省电/Key/软件省电），并在整条正中显示作者署名「小红书@仿生紫棋梦电子泡沫」（宽屏用绝对定位居中，窄屏换行后同样居中且行距收紧到 4px）。
 - 前端 `web/public/`（index.html/style.css/app.js）；第 2 步每行按钮按状态切换「开始下载/暂停/继续/重试」，并显示作者与来源（图墨桌面：**ANDYC15** / astraabove.com；微信读书自用版：**OctoberRain** / 原始网页 `https://wereadmoji.app.workbuddy.host/?sharecode=YUYKP7MDMH#weread-eink`，页面只显示这一个链接）。技能与页面作者为 **仿生紫棋梦电子泡沫**，页面页脚署名。注意 `Mosley-Z/WereadMoji` 是「微读墨记」统计助手，不是自用版本体。
 - 第 1 步设备面板显示「最近检测时间 + 每 2 秒刷新」、Wi-Fi 开关状态（关时标注「执行时自动打开」）和可展开的 `adb devices` 原始输出；`status:none` 且原始输出为空即设备未连接（不是同步故障）。
-- 省电拆成两张卡片：**第 3 步「系统省电设置」**（6 项 settings 进度，不依赖 App）：右上角「立即省电」可独立「应用/核对/恢复」；**第 6 步「软件省电设置」**（4 项 appops 进度，App 装好后执行）：同样有「立即省电」与独立「应用/核对/恢复」。两张卡片的 `check` 发现不符合项显示黄色提醒（不是失败）；`ignore` 是静默拒绝（应用感知不到），折叠说明只在第 6 卡。
+- 省电拆成两张卡片：**第 3 步「系统省电设置」**（6 项 settings 进度，不依赖 App）：右上角「立即省电」可独立「应用/核对/恢复」；**第 5 步「软件省电设置」**（4 项 appops 进度，App 装好后执行）：同样有「立即省电」与独立「应用/核对/恢复」。两张卡片的 `check` 发现不符合项显示黄色提醒（不是失败）；`ignore` 是静默拒绝（应用感知不到），折叠说明只在第 5 卡。页面卡片顺序为 ① 系统省电 ② Tomo ③ 微信读书 ④ Key ⑤ 软件省电 ⑥ 执行与结果（全部执行），「执行与结果」必须排最后。
 - 锁屏超时目标值按实机为 **600000（10 分钟）**，apply 与 rollback 原值一致。
 - **下载循环坑（真机实测）**：本环境 HTTP 代理对 HEAD 只回 `200 Connection Established`，拿不到 `content-range`；`tomo-deploy.sh` 已改为用带 `Range: bytes=0-0` 的 GET 抓响应头取真实大小，并加「文件 >1MB 且连续 2 轮不增长即视为完成」兜底，避免 `REMOTE_SIZE` 为空导致下载循环白跑 20 轮（曾表现为进度停在「下载 14」卡死）。
 - `.gitignore` 必须排除 `.git/`，否则重打包会把提交历史打进分发包。
 - 微信读书下载若走备用源，页面进度文案会带「备用站」标记，便于确认当前用的源。
+- **Step 4 双按钮**：`btnConfirmKey`「确认填写」是纯本地反馈（只告诉用户 Key 已收到，`keyConfirmed=true`，不请求后端、不碰设备，点后变「已确认」）；`btnConfigure`「配置」才真正写入设备，状态从「配置」→「已配置」（`renderApiKeyButton` 按 `apiKeyConfigured && !apiKeyDirty && !offlineMode` 判定）。改动输入框会重置 `keyConfirmed` 并要求重新确认；成功后清空输入框并复位两个状态。离线/`file://` 模式下两个按钮都禁用。
+- **每卡只执行本卡操作**：Step 4「配置」按钮 POST `{ key, steps: [4] }`，只回写 Key（不再连带省电/安装）；全流程归第 6 卡（最后一张）「全部执行」与底部悬浮条，它们 POST `{ key }` 不带 steps 跑全五步。Mac/Windows 单步校验同理。
 
 ### 分享给别人
 
@@ -166,7 +168,9 @@ bash "$S/tomo-deploy.sh" install [-s SERIAL]
 ```
 
 - 自动：抓 `astraabove.com/usetomo/` 最新版 → 与设备 `versionName` 比对 → 不一致才下载（断点续传）→ push 到 `/sdcard/Download` → `adb install` → 删包。
-- **首次启动处理**：`install` 模式会先 `tomo-permissions.sh grant`，把存储/位置/附近设备/蓝牙/通知、管理存储/修改系统设置/安装应用/使用情况访问/通知读取/无障碍补齐，设为默认桌面、打开 Tomo 并自动点掉常见首次弹窗；已是最新版本也会执行，确保空白设备可用。
+- **首次启动处理**：`install` 模式在**安装完成之后**调用 `tomo-permissions.sh grant`，把存储/位置/附近设备/蓝牙/通知、管理存储/修改系统设置/安装应用/使用情况访问/通知读取/无障碍补齐，设为默认桌面、打开 Tomo，并自动走完 V0.7.0 的 6 步首次引导；已是最新版本也会执行，确保空白设备可用。
+- **首次引导实测按钮**（按界面文字识别 + `uiautomator` bounds 取中心点击，不写死坐标）：欢迎页「继续」→ 1/2 桌面布局「下一步」（默认网格）→ 2/2 小组件「完成」（默认开启）→「桌面已调整 / 开始使用」→ 更新说明「我已了解」→ 小组件长按提示「确定」。最终应看到含「书架 / 文件 / 微信读书」的主桌面。
+- 单独补点引导：`bash "$S/tomo-permissions.sh" guide [-s SERIAL]`（只处理当前页，不重新打开 App）。注意截图缩放比例可能与 `wm size` 不同，必须用真实 bounds；设备物理分辨率为 480×800。
 - 见到 `版本一致，跳过` 即已是最新。
 
 ### Step 3 · 微信读书自用版
@@ -177,9 +181,17 @@ bash "$S/weread-deploy.sh" install [-s SERIAL]
 ```
 
 - 自动：读 GitHub `Mosley-Z/release-asset-store` 最新 `update.json` → 取 `apkSha256` → 设备 `sha256sum base.apk` 比对 → 不一致才下载（下载后校验 sha256）→ 安装 → 删包。
-- **备用下载源（已实现）**：主源 `update.json` 连续 2 次拿不到时，自动切到 `https://wereadmoji.app.workbuddy.host/?sharecode=YUYKP7MDMH#weread-eink`，从页面里挑最新的 `weread-eink-<版本>.apk`，直链必须拼 `?sharecode=YUYKP7MDMH`（不带会 403）。备用页不提供 sha，脚本内置已知版本哈希（3.8 = `d49bc498…`），新版本只做大小校验并打印实得 sha。用 `UPD_URL_OVERRIDE=http://127.0.0.1:1/x` 可强制走备用分支自测。
-- 来源辨析：`release-asset-store` 最新 release（3.8-5.3）里的 `package-3.8.apk`（130394707 字节，sha256 `d49bc498…`）**就是**自用版完整包，设备已装包的 sha256 与之完全一致；页面下载页 `https://wereadmoji.app.workbuddy.host/?sharecode=YUYKP7MDMH#weread-eink` 提供 `apk/weread-eink-3.8.apk`（V3.8 / 内核 2.1.2 / 约 124 MiB），与它是同一个自用版。`Mosley-Z/WereadMoji` 仓库是「微读墨记」阅读统计助手（包名 `com.inkread.weekread`），**不是**自用版本体。作者：**OctoberRain**。
-- ⚠️ 设备 `versionName` 永远是内核 **2.1.2**，别被它骗；真实版本以**整体 APK 哈希**为准（V3.8 = 插件 5.3）。
+- **备用下载源（已实现）**：主源 `update.json` 连续 2 次拿不到时，自动切到 `https://wereadmoji.app.workbuddy.host/?sharecode=YUYKP7MDMH#weread-eink`，从页面里挑最新的 `weread-eink-<版本>.apk`，直链必须拼 `?sharecode=YUYKP7MDMH`（不带会 403）。备用页不提供 sha，脚本内置已知版本哈希（3.9 = `56c8f8ba…`，3.8 = `d49bc498…`），新版本只做大小校验并打印实得 sha。用 `UPD_URL_OVERRIDE=http://127.0.0.1:1/x` 可强制走备用分支自测。
+- 来源辨析：`release-asset-store` 的 `update.json` 里 `versionName=5.4` 是**插件**版本，`apkVersionName=3.9` 才是完整包版本；页面 `https://wereadmoji.app.workbuddy.host/?sharecode=YUYKP7MDMH#weread-eink` 的「下载最新版 · 自用 V3.9」（`apk/weread-eink-3.9.apk`，130472767 字节 / 约 124 MiB / 内核 2.1.2）就是同一个包。`Mosley-Z/WereadMoji` 仓库是「微读墨记」阅读统计助手（包名 `com.inkread.weekread`），**不是**自用版本体。作者：**OctoberRain**。
+- ⚠️ 设备 `versionName` 永远是内核 **2.1.2**，别被它骗；真实版本以**整体 APK 哈希**为准。当前最新：**V3.9 / 插件 5.4 / sha256 `56c8f8baf7ccdb84b48fa2f519edf7ae18120d1fbe95b5a0fe4c9dae41882968`**；上一版 V3.8 / 插件 5.3 = `d49bc498d3097b81f56fbf618904cb8c9734b021e24e1a7eb09463a5d4a129fa`。
+- 核验命令（用户怀疑没装上新版时用）：
+  ```bash
+  P=com.tencent.weread.eink
+  A=$(adb shell pm path $P | sed -n 's/^package://p' | head -1)
+  adb shell "sha256sum '$A'"          # 与上面的 V3.9 哈希比对
+  adb shell "stat -c %s '$A'"          # 应为 130472767
+  ```
+  2026-11-29 实测：设备哈希 `56c8f8ba…`、大小 130472767，与页面当天上午更新的 V3.9 完整包一致。
 
 ### Step 4 · 配置微信读书 API
 
@@ -198,6 +210,29 @@ printf '%s\n' "$KEY" | bash "$S/weread-api.sh" --stdin [-s SERIAL]
 若脚本退出码 7：设备 Wi‑Fi 已打开但未连上可上网的网络，脚本停在「微信读书 API」页且不会输入 Key；请先在设备上连好 Wi‑Fi 再重试。网页会在 Step 4 提示该前提，并在 Step 5 显示失败原因。
 自测“未连网”场景可设 `WEREAD_NET_CHECK_HOST=192.0.2.1`（TEST-NET，必然不通）后执行回写脚本，正常使用时不要设置。
 
+## 从零验证记录（2026-11-29 · 卸载两个 App 后完整重跑）
+
+一次性卸载 `com.astraabove.tomo` + `com.tencent.weread.eink`，确认设备归零后从头跑 1→5 步：
+
+| 步骤 | 结果 | 备注 |
+|------|------|------|
+| 1 系统省电 | 6/6 | 蓝牙仍须手动关（本构建无 adb 权限） |
+| 2 图墨桌面 | 0.7.0 | 自动点完引导，直达主桌面 |
+| 3 微信读书 | 设备 `versionName=2.1.2` | 发布包标 V3.9，两者不同属正常 |
+| 4 API Key | 设置页「已填写」 | 成功后回桌面 |
+| 5 软件省电 | 4/4 | 四项 appops 均 ignore |
+
+最终 `power.sh check all` **10/10 全绿**，屏幕停在含「书架 / 文件 / 微信读书」的主桌面。
+
+### 本轮踩过的坑（均已固化）
+
+1. **截图比例 ≠ 真实分辨率**：截图看着像 480×960，`wm size` 实为 **480×800**。按截图比例点「继续」会落到屏幕外。所有点击改成读 `uiautomator dump` 的 `bounds` 取中心。
+2. **引导步数不固定**：全新安装只有 5 步（**没有**「我已了解」更新说明页），升级安装才有第 6 步。脚本按页面文字循环识别，点无可点即停，不假设固定步数。
+3. **授权必须在安装之后**：旧版在 `tomo-deploy.sh install` 开头就 `grant`，实际只授权了旧包；已移到安装完成后的 `post_install()`，且「版本一致跳过」分支同样调用，空白设备同版本也能走完引导。
+4. **代理拦截 HTTP 头**：本机代理把 astraabove.com 的 Range GET 和普通 GET 响应头全拦成 `200 Connection Established`，Content-Range / Content-Length 都拿不到。图墨 APK 下载靠「>1MB 且连续 2 轮不增长」兜底判定完成；网页在 `total=0` 时显示已下载字节，不再显示空白百分比。
+5. **`wc -c` 遇不存在文件会报 bash 重定向错**：`2>/dev/null` 拦不住重定向建立阶段的失败。统一改成 `[ -f "$file" ] && wc -c < "$file" || echo 0`。
+6. **设置页入口已复核**：可直接 `am start -n com.astraabove.tomo/.SettingsActivity`；「图墨桌面设置」卡片位于屏幕底部 `[108,696][400,724]`、无需翻屏，点进去「微信读书 API」在第一屏 `[20,367][344,395]`。脚本仍保留 swipe 兜底以应对改版。
+
 ## 完成后自检
 
 - Step 2 / 3 以 `版本一致` 或 `✅` / `已是最新` 结尾
@@ -214,4 +249,4 @@ printf '%s\n' "$KEY" | bash "$S/weread-api.sh" --stdin [-s SERIAL]
 - 省电改动一键回滚：`bash "$S/power.sh" rollback all [-s SERIAL]`（或只回滚 `system` / `apps`；旧的 `s4-power-rollback.ps1` 逻辑已并入，回滚后建议重启设备）
 - 通用诊断命令见笔记《阅星曈S4 ADB调试与省电调优记录》第九节
 - 卸载任一 app 都会清数据，谨慎；微信读书自用版卸载会丢本地阅读记录
-- API 脚本文案「tomo 0.6.3 实测 / 0.7.0 待复核」：升级 tomo 大版本后重新抓一次 UI dump 核对控件 id
+- 升级 tomo 大版本后重新抓一次 UI dump 核对控件 id（0.7.0 已复核通过，见「从零验证记录」）

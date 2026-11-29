@@ -7,7 +7,7 @@
 #   weread-api.sh "$KEY" [-s SERIAL]                           # 兼容旧用法（Key 会进 argv，不推荐）
 #
 # 全程按 resource-id / text 动态取坐标（uiautomator dump），不写死像素，
-# 以抗 app 小改版。基于 tomo 0.6.3 实测控件（0.7.0 待复核）：
+# 以抗 app 小改版。基于 tomo 0.7.0 真机复核控件（0.6.3 起沿用）：
 #   settings_desktop_card   设置首页底部卡片
 #   文本行「微信读书 API」
 #   weread_key              EditText 输入框

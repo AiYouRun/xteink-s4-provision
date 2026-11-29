@@ -2,7 +2,8 @@
 
 // 纯本地向导：始终连接本机后端。只有 file:// 直接打开（没起服务）才提示。
 let offlineMode = location.protocol === 'file:';
-let apiKeyDirty = false; // 用户重新编辑 Key 后，按钮从「已获取」回到「开始配置」
+let apiKeyDirty = false; // 用户重新编辑 Key 后，配置按钮从「已配置」回到「配置」
+let keyConfirmed = false; // 「确认填写」：纯本地确认收到 Key，不碰设备；改动 Key 后重置
 
 const $ = (id) => document.getElementById(id);
 const setPill = (id, text, cls = '') => {
@@ -59,6 +60,7 @@ function applyStaticMode(cloud = false) {
   });
   $('btnConfigure').disabled = true;
   $('btnConfigure').textContent = '请用本地向导配置';
+  if ($('btnConfirmKey')) { $('btnConfirmKey').disabled = true; }
   $('btnRunAll').disabled = true;
   $('btnRunAll').textContent = '需本机执行';
   if ($('btnFloatRunAll')) { $('btnFloatRunAll').disabled = true; $('btnFloatRunAll').textContent = '需本机执行'; }
@@ -145,7 +147,8 @@ function renderDownload(key, d) {
     msg.textContent = '已暂停 · ' + (d.msg || '点击继续可从断点续传');
   } else if (d.status === 'downloading' || d.status === 'starting') {
     pct.textContent = d.total > 0 ? p + '%' : '…';
-    msg.textContent = (d.msg || '下载中') + (d.total > 0 ? ' · ' + fmtSize(d.done) + '/' + fmtSize(d.total) : '');
+    // 图墨站点在代理下拿不到 Content-Length，total=0；此时仍显示已下载字节，避免用户以为卡死
+    msg.textContent = (d.msg || '下载中') + (d.total > 0 ? ' · ' + fmtSize(d.done) + '/' + fmtSize(d.total) : (d.done > 0 ? ' · 已下载 ' + fmtSize(d.done) : ''));
   } else {
     pct.textContent = '—'; msg.textContent = '等待开始…';
   }
@@ -261,7 +264,7 @@ function renderConfig(cfg) {
     noteEl.hidden = !cfg.note;
     noteEl.textContent = cfg.note || '';
   }
-  renderLog($('log'), cfg.log, '尚未开始配置。完成上面步骤后点击「开始配置」。');
+  renderLog($('log'), cfg.log, '尚未开始配置。完成上面步骤后点击「全部执行」。');
 }
 
 // 底部悬浮条：把设备 / 下载 / 系统省电 / Key / 软件省电 / 配置 汇成一句话
@@ -302,14 +305,23 @@ function renderFloat(s) {
 
 function renderApiKeyButton(configured) {
   const btn = $('btnConfigure');
+  const confirmBtn = $('btnConfirmKey');
   const status = $('keyStatus');
-  if (!btn || btn.disabled) return; // 执行中不要覆盖「执行中…」
   const done = !!configured && !apiKeyDirty && !offlineMode;
-  btn.textContent = done ? '已获取' : '开始配置 →';
+  // 「确认填写」是纯本地反馈：只告诉用户已收到填的 Key，不碰设备
+  if (confirmBtn && !confirmBtn.disabled) {
+    const confirmed = keyConfirmed || done;
+    confirmBtn.textContent = confirmed ? '已确认' : '确认填写';
+    confirmBtn.classList.toggle('done', confirmed);
+  }
+  if (!btn || btn.disabled) return; // 执行中不要覆盖「执行中…」
+  btn.textContent = done ? '已配置' : '配置';
   btn.classList.toggle('done', done);
   btn.title = done ? 'Key 已写入设备；如需更换请重新输入' : '';
   if (status) {
-    status.textContent = done ? '已获取 · 设备设置页显示「已填写」' : '尚未回写';
+    status.textContent = done ? '已配置 · 设备设置页显示「已填写」'
+      : keyConfirmed ? '已确认收到 Key，点「配置」写入设备'
+      : '尚未配置';
     status.classList.toggle('done', done);
   }
 }
@@ -429,8 +441,16 @@ $('btnCelebrateClose').addEventListener('click', hideCelebration);
 $('showKey').addEventListener('change', (e) => { $('apiKey').type = e.target.checked ? 'text' : 'password'; });
 $('apiKey').addEventListener('input', () => {
   apiKeyDirty = true;
+  keyConfirmed = false; // 改动 Key 后需要重新「确认填写」
   const filled = $('apiKey').value.trim().length > 0;
   setTop('topKey', filled ? '已填写' : '待填写', filled ? 'ok' : '');
+  renderApiKeyButton(window.__s4ApiKeyConfigured || false);
+});
+
+// 「确认填写」：纯本地反馈，告诉用户已收到填写的 Key，不请求后端、不碰设备
+$('btnConfirmKey').addEventListener('click', () => {
+  if (!$('apiKey').value.trim()) { alert('请先填写微信读书 API Key'); $('apiKey').focus(); return; }
+  keyConfirmed = true;
   renderApiKeyButton(window.__s4ApiKeyConfigured || false);
 });
 
@@ -479,20 +499,21 @@ $('btnPowerAppsQuick').addEventListener('click', () => runPowerAction('apply', '
 $('btnPowerAppsCheck').addEventListener('click', () => runPowerAction('check', 'apps'));
 $('btnPowerAppsRollback').addEventListener('click', () => runPowerAction('rollback', 'apps'));
 
-// 执行配置：省电 → 安装 → 回写，Key 只经请求体传入（不落盘、不进 argv）
+// Step 4「配置」：只回写 API Key（每卡单独执行该卡操作；全流程归于第 6 卡「全部执行」）
+// Key 只经请求体传入（不落盘、不进 argv）
 async function doConfigure(btn, originalText) {
   if (offlineMode) return;
   const key = $('apiKey').value.trim();
   if (!key) { alert('请先填写微信读书 API Key'); $('apiKey').focus(); return; }
-  if (!confirm('确认设备已连接并授权？将开始执行省电、安装与 Key 回写。')) return;
+  if (!confirm('确认设备已连接并授权？将回写微信读书 API Key。')) return;
 
   btn.disabled = true; btn.textContent = '执行中…';
-  $('log').textContent = '开始执行，请稍候…';
+  $('log').textContent = '正在回写 API Key，请稍候…';
   let success = false;
   try {
     const r = await fetch('/api/configure', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ key }),
+      body: JSON.stringify({ key, steps: [4] }),
     });
     const j = await r.json();
     success = !!j.ok;
@@ -502,12 +523,12 @@ async function doConfigure(btn, originalText) {
   } finally {
     btn.disabled = false; btn.textContent = originalText;
     $('apiKey').value = '';
-    if (success) apiKeyDirty = false;
+    if (success) { apiKeyDirty = false; keyConfirmed = false; }
     poll();
   }
 }
 
-$('btnConfigure').addEventListener('click', () => doConfigure($('btnConfigure'), '开始配置 →'));
+$('btnConfigure').addEventListener('click', () => doConfigure($('btnConfigure'), '配置'));
 
 // 下载卡右上角「开始安装」：只跑安装两步（Step2/3），不需要 Key
 $('btnInstallApps').addEventListener('click', async () => {
@@ -534,7 +555,7 @@ $('btnInstallApps').addEventListener('click', async () => {
   }
 });
 
-// 全部执行：先按 ①→⑥ 顺序读取真实状态做校验，缺什么就明确提示；全部就绪才执行。
+// 全部执行：先按 ①→⑤ 顺序读取真实状态做校验，缺什么就明确提示；全部就绪才执行。
 // 两个入口（第 5 卡按钮 + 底部悬浮条）共用这一份逻辑。
 async function runAll(btn, originalText) {
   if (offlineMode) return;

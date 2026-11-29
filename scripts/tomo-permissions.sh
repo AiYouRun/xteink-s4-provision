@@ -2,10 +2,11 @@
 # tomo-permissions.sh — 空白设备安装图墨桌面后的首次启动与授权
 #
 # 用法:
-#   tomo-permissions.sh grant      [-s SERIAL]   # 预授权 + 设为桌面 + 打开 Tomo + 自动点掉常见首次弹窗
+#   tomo-permissions.sh grant      [-s SERIAL]   # 预授权 + 设为桌面 + 打开 Tomo + 自动走完首次引导
 #   tomo-permissions.sh grant-only [-s SERIAL]   # 只预授权，不切桌面（供 API 回写内部调用）
 #   tomo-permissions.sh check      [-s SERIAL]   # 核对关键权限/桌面状态
 #   tomo-permissions.sh open       [-s SERIAL]   # 只打开图墨桌面（已授权时用）
+#   tomo-permissions.sh guide      [-s SERIAL]   # 只点掉当前页的首次引导/弹窗（不重新打开）
 #
 # 环境变量：
 #   TOMO_KEEP_HOME=1  不把 Tomo 设为默认桌面（默认会设置，方便新设备直接进 Tomo）
@@ -23,9 +24,9 @@ CMD="${1:-grant}"
 parse_serial "$@"
 [ ${#SDKEEP[@]} -eq 0 ] || die "未知参数：${SDKEEP[*]}"
 case "$CMD" in
-  grant|grant-only|check|open) ;;
-  -h|--help|help) sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
-  *) die "用法: tomo-permissions.sh {grant|grant-only|check|open} [-s SERIAL]" ;;
+  grant|grant-only|check|open|guide) ;;
+  -h|--help|help) sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+  *) die "用法: tomo-permissions.sh {grant|grant-only|check|open|guide} [-s SERIAL]" ;;
 esac
 
 TOMO="com.astraabove.tomo"
@@ -39,19 +40,34 @@ dump_ui() {
   adbs shell 'cat /sdcard/_tomo_perm_ui.xml'
 }
 
-# 首次启动可能出现的系统/应用弹窗，能自动点的就点掉；点不掉留给页面提示。
+# 图墨桌面 V0.7.0 首次启动引导是原生 View，实测依次出现 6 个按钮：
+#   欢迎页「继续」(oobe_intro_continue) → 1/2 布局「下一步」 → 2/2 小组件「完成」
+#   →「桌面已调整 / 开始使用」 → 更新说明「我已了解」 → 小组件长按提示「确定」(widget_tip_ok)
+# 另外兼容系统弹窗：允许 / 始终允许 / 仅这一次 / 知道了 / 跳过 / OK。
+# 每轮只点一个按钮，直到页面再无可点项；按文字识别 + bounds 取中心，不写死坐标。
+# 注意：截图缩放比例和 wm size 可能不同，必须用 uiautomator 的真实 bounds。
 dismiss_tomo_dialogs() {
-  local i line b nums
-  for i in 1 2 3 4; do
-    line=$(dump_ui | tr '>' '\n' | grep -m1 -E 'text="(允许|始终允许|仅这一次|确定|知道了|下一步|跳过|完成|OK)"' || true)
-    [ -n "$line" ] || return 0
-    b=$(printf '%s' "$line" | grep -oE 'bounds="\[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]"' | head -1)
-    [ -n "$b" ] || return 0
-    nums=$(printf '%s' "$b" | grep -oE '[0-9]+')
-    set -- $nums
-    adbs shell "input tap $(( (${1:-0}+${3:-0})/2 )) $(( (${2:-0}+${4:-0})/2 ))" >/dev/null 2>&1
-    sleep 1
+  local i ui hit label line b nums x y
+  for i in $(seq 1 12); do
+    ui=$(dump_ui)
+    hit=0
+    for label in 继续 下一步 完成 开始使用 我已了解 确定 允许 始终允许 仅这一次 知道了 跳过 OK; do
+      line=$(printf '%s' "$ui" | tr '>' '\n' | grep -m1 -F "text=\"$label\"" || true)
+      [ -n "$line" ] || continue
+      b=$(printf '%s' "$line" | grep -oE 'bounds="\[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]"' | head -1)
+      [ -n "$b" ] || continue
+      nums=$(printf '%s' "$b" | grep -oE '[0-9]+')
+      set -- $nums
+      x=$(( (${1:-0}+${3:-0})/2 )); y=$(( (${2:-0}+${4:-0})/2 ))
+      adbs shell "input tap $x $y" >/dev/null 2>&1
+      log "  → 已点击「$label」($x,$y)"
+      hit=1
+      sleep 1
+      break
+    done
+    [ "$hit" -eq 1 ] || return 0
   done
+  log_warn "引导按钮已点满 12 轮，请检查设备是否还有未处理的页面"
 }
 
 grant_permissions() {
@@ -99,7 +115,7 @@ activate_tomo() {
       || log_warn "设为默认桌面失败；可在弹窗里选「图墨桌面」并勾选始终"
   fi
   adbs shell "am start -n $TOMO/.LauncherActivity" >/dev/null 2>&1
-  sleep 2
+  sleep 3
   dismiss_tomo_dialogs
   log_ok "图墨桌面已打开"
 }
@@ -114,6 +130,10 @@ case "$CMD" in
     ;;
   open)
     activate_tomo
+    ;;
+  guide)
+    dismiss_tomo_dialogs
+    log_ok "引导检查完成"
     ;;
   check)
     echo "== 图墨桌面首次启动状态 =="

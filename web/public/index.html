@@ -12,7 +12,7 @@
     <div class="hero-main">
       <div class="hero-eyebrow"><span class="eyebrow-dot"></span>阅星曈 S4 · 一键配置向导</div>
       <h1>阅星曈S4太费电？桌面不好用？<br>微信读书想要更多功能？<br><em>没事我来帮你解决！</em></h1>
-      <p class="hero-author">作者：小红书@仿生紫棋梦电子泡沫。</p>
+      <p class="hero-author">作者：小红书@仿生紫棋梦电子泡沫</p>
       <p class="sub">开启 USB 调试 → 下载安装包 → 省电设置 → 扫码取 Key → 自动回写，全程可视化</p>
     </div>
     <div class="badge" id="badgeMode">本地可操作版</div>
@@ -169,7 +169,7 @@
               <li>点击右上角 <b>前往微信读书skill官网</b>（新标签页）</li>
               <li>在官网点击 <b>快速配置</b>，再点击 <b>获取 API KEY</b></li>
               <li>按提示用 <b>微信扫码</b> 登录，复制生成的 <b>API Key</b></li>
-              <li>粘贴到右侧输入框 → 点「开始配置」</li>
+              <li>粘贴到右侧输入框 → 点「确认填写」→ 再点「配置」</li>
             </ol>
             <p class="tip">🔒 Key 只用于写入你的设备，不保存在本网页、不写日志、不上传云端。</p>
             <p class="tip warn-tip">📶 这一步需要设备真正连上可上网的 Wi‑Fi；只打开开关但没连网络会失败，设备会停在「微信读书 API」页不回桌面。</p>
@@ -179,41 +179,21 @@
             <input type="password" id="apiKey" placeholder="粘贴微信读书 API Key" autocomplete="off" spellcheck="false">
             <div class="key-actions">
               <label class="chk"><input type="checkbox" id="showKey"> 显示</label>
-              <button class="btn primary" id="btnConfigure">开始配置 →</button>
+              <div class="key-btns">
+                <button class="btn" id="btnConfirmKey">确认填写</button>
+                <button class="btn primary" id="btnConfigure">配置</button>
+              </div>
             </div>
-            <div class="key-status" id="keyStatus">尚未回写</div>
+            <div class="key-status" id="keyStatus">尚未配置</div>
           </div>
         </div>
       </div>
     </section>
 
-    <!-- Step 5 -->
-    <section class="card" id="card-run">
-      <div class="card-head">
-        <span class="num">5</span>
-        <div><h2>执行与结果</h2><p class="desc">按 ①→⑤ 顺序逐项校验；全程保持 Wi-Fi，新装图墨桌面会自动授权并打开</p></div>
-        <div class="head-actions">
-          <span class="pill" id="runPill">待开始</span>
-          <button class="btn primary tiny" id="btnRunAll">全部执行</button>
-        </div>
-      </div>
-      <div class="card-body">
-        <div class="step-chips" id="stepChips">
-          <span class="chip" data-step="系统省电">系统省电</span>
-          <span class="chip" data-step="安装图墨桌面">安装 Tomo</span>
-          <span class="chip" data-step="安装微信读书">安装微信读书</span>
-          <span class="chip" data-step="回写 API Key">回写 Key</span>
-          <span class="chip" data-step="软件省电">软件省电</span>
-        </div>
-        <div class="config-note" id="configNote" hidden></div>
-        <pre class="log" id="log">尚未开始配置。完成上面步骤后点击「开始配置」。</pre>
-      </div>
-    </section>
-
-    <!-- Step 6：软件省电（依赖后装的 App，放最后） -->
+    <!-- Step 5：软件省电（依赖后装的 App，在汇总执行之前） -->
     <section class="card" id="card-power-apps">
       <div class="card-head">
-        <span class="num">6</span>
+        <span class="num">5</span>
         <div><h2>软件省电设置</h2><p class="desc">针对已安装的微信读书 / 图墨桌面；请在装好 App 后执行</p></div>
         <div class="head-actions">
           <span class="pill" id="powerAppsPill">待开始</span>
@@ -249,6 +229,29 @@
       </div>
     </section>
 
+    <!-- Step 6：执行与结果（全部执行，放最后） -->
+    <section class="card" id="card-run">
+      <div class="card-head">
+        <span class="num">6</span>
+        <div><h2>执行与结果</h2><p class="desc">按 ①→⑤ 顺序逐项校验；全程保持 Wi-Fi，新装图墨桌面会自动授权、打开并点完首次引导（继续 → 下一步 → 完成 → 开始使用 / 我已了解 → 确定）</p></div>
+        <div class="head-actions">
+          <span class="pill" id="runPill">待开始</span>
+          <button class="btn primary tiny" id="btnRunAll">全部执行</button>
+        </div>
+      </div>
+      <div class="card-body">
+        <div class="step-chips" id="stepChips">
+          <span class="chip" data-step="系统省电">系统省电</span>
+          <span class="chip" data-step="安装图墨桌面">安装 Tomo</span>
+          <span class="chip" data-step="安装微信读书">安装微信读书</span>
+          <span class="chip" data-step="回写 API Key">回写 Key</span>
+          <span class="chip" data-step="软件省电">软件省电</span>
+        </div>
+        <div class="config-note" id="configNote" hidden></div>
+        <pre class="log" id="log">尚未开始配置。完成上面步骤后点击「全部执行」。</pre>
+      </div>
+    </section>
+
   </div>
 
   <!-- 底部悬浮操作条：随时可见的「全部执行」与当前状态 -->
@@ -260,6 +263,7 @@
         <small id="floatDetail">设备 / 下载 / 省电 / Key 状态一览</small>
       </div>
     </div>
+    <span class="float-author">小红书@仿生紫棋梦电子泡沫</span>
     <button class="btn primary" id="btnFloatRunAll">全部执行</button>
   </div>
 

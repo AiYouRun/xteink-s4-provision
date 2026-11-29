@@ -75,6 +75,7 @@ fallback_manifest() {
   PLUGIN_VER="备用源未标注"
   # 备用页不提供 sha256；已知版本用主源记录过的哈希做校验
   case "$rel" in
+    3.9) REMOTE_SHA="56c8f8baf7ccdb84b48fa2f519edf7ae18120d1fbe95b5a0fe4c9dae41882968" ;;
     3.8) REMOTE_SHA="d49bc498d3097b81f56fbf618904cb8c9734b021e24e1a7eb09463a5d4a129fa" ;;
   esac
   log_warn "GitHub 清单不可用，已切备用源：$FALLBACK_PAGE"
@@ -114,7 +115,7 @@ download_apk() {
   # 关键：绝不在「来源不明的半成品」上续传——被污染的前半段续传后哈希必不符，
   # 且可能与并发进程写同一个文件，出现「报哈希不符但文件却是好的」竞态。
   if [ -f "$APK_FILE" ]; then
-    cur=$(wc -c < "$APK_FILE" 2>/dev/null || echo 0)
+    cur=$([ -f "$APK_FILE" ] && wc -c < "$APK_FILE" || echo 0)
     cur_sha=$(sha256sum "$APK_FILE" 2>/dev/null | awk '{print $1}')
     if [ -n "$REMOTE_SHA" ] && [ "$cur" -ge "$REMOTE_SIZE" ] && [ "$cur_sha" = "$REMOTE_SHA" ]; then
       log_ok "已有完整包且哈希一致，直接复用：$APK_FILE"
@@ -126,15 +127,15 @@ download_apk() {
   fi
   write_progress downloading 0 "${REMOTE_SIZE:-0}" "准备下载 · $SOURCE_TAG"
   for i in $(seq 1 30); do
-    sz=$(wc -c < "$APK_FILE" 2>/dev/null || echo 0)
+    sz=$([ -f "$APK_FILE" ] && wc -c < "$APK_FILE" || echo 0)
     [ "$sz" -ge "$REMOTE_SIZE" ] && break
     curl -sL -C - --max-time 60 --connect-timeout 10 -o "$APK_FILE" "$REMOTE_URL" 2>/dev/null
-    new=$(wc -c < "$APK_FILE" 2>/dev/null || echo 0)
+    new=$([ -f "$APK_FILE" ] && wc -c < "$APK_FILE" || echo 0)
     printf "  下载 %2d: %8d / %s\n" "$i" "$new" "$REMOTE_SIZE"
     write_progress downloading "$new" "${REMOTE_SIZE:-0}" "第 $i 轮 · $SOURCE_TAG"
     [ "$new" -le "$sz" ] && sleep 1
   done
-  sz=$(wc -c < "$APK_FILE" 2>/dev/null || echo 0)
+  sz=$([ -f "$APK_FILE" ] && wc -c < "$APK_FILE" || echo 0)
   if [ "$sz" -lt "$REMOTE_SIZE" ]; then write_progress error "$sz" "$REMOTE_SIZE" "下载不完整"; die "下载不完整 ($sz/$REMOTE_SIZE)" 4; fi
   GOT_SHA=$(sha256sum "$APK_FILE" | awk '{print $1}')
   if [ -n "$REMOTE_SHA" ] && [ "$GOT_SHA" != "$REMOTE_SHA" ]; then
@@ -184,7 +185,7 @@ log ">>> 需要更新。"
 # install 复用 download 缓存：有哈希则校验，无哈希则只比大小
 CACHE_OK=0
 if [ -f "$APK_FILE" ]; then
-  CACHE_SZ=$(wc -c < "$APK_FILE" 2>/dev/null || echo 0)
+  CACHE_SZ=$([ -f "$APK_FILE" ] && wc -c < "$APK_FILE" || echo 0)
   if [ "$CACHE_SZ" -ge "$REMOTE_SIZE" ]; then
     if [ -z "$REMOTE_SHA" ] || [ "$(sha256sum "$APK_FILE" | awk '{print $1}')" = "$REMOTE_SHA" ]; then
       CACHE_OK=1
